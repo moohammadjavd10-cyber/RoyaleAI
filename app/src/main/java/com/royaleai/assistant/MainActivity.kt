@@ -1,4 +1,3 @@
-
 package com.royaleai.assistant
 
 import android.app.Activity
@@ -26,6 +25,7 @@ class MainActivity : Activity() {
     private var conversation: Conversation? = null
     private var modelReady = false
 
+    private val modelFileName = "royale-model.litertlm"
     private val white = Color.WHITE
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,11 +91,11 @@ class MainActivity : Activity() {
         sendButton.text = "ارسال"
         sendButton.isEnabled = false
         bottom.addView(sendButton)
-
         root.addView(bottom)
+
         setContentView(root)
 
-        addMessage("سلام قهرمان! ابتدا باید فایل مدل هوش مصنوعی را انتخاب کنی.")
+        addMessage("سلام قهرمان! در حال بررسی مدل ذخیره‌شده هستم.")
 
         loadButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -105,32 +105,65 @@ class MainActivity : Activity() {
         }
 
         sendButton.setOnClickListener {
-            val message = input.text.toString().trim()
+            sendUserMessage()
+        }
 
-            if (message.isNotEmpty() && modelReady) {
-                input.text.clear()
-                sendButton.isEnabled = false
-                addMessage("شما: $message")
-                addMessage("RoyaleAI: در حال فکر کردن...")
+        val savedModel = File(filesDir, modelFileName)
+        if (savedModel.exists() && savedModel.length() > 0) {
+            loadModel(savedModel)
+        } else {
+            addMessage("لطفاً فایل مدل هوش مصنوعی را انتخاب کن.")
+        }
+    }
 
-                executor.execute {
-                    try {
-                        val answer = conversation!!.sendMessage(message).toString()
+    private fun sendUserMessage() {
+        val message = input.text.toString().trim()
 
+        if (message.isEmpty() || !modelReady) return
+
+        input.text.clear()
+        sendButton.isEnabled = false
+
+        addMessage("شما: $message")
+
+        val responseView = addMessage("RoyaleAI: ")
+
+        val activeConversation = conversation
+        if (activeConversation == null) {
+            sendButton.isEnabled = true
+            return
+        }
+
+        try {
+            activeConversation.sendMessageAsync(
+                message,
+                object : MessageCallback {
+
+                    override fun onMessage(message: Message) {
                         runOnUiThread {
-                            chatLayout.removeViewAt(chatLayout.childCount - 1)
-                            addMessage("RoyaleAI: $answer")
+                            responseView.append(message.toString())
+                        }
+                    }
+
+                    override fun onDone() {
+                        runOnUiThread {
                             sendButton.isEnabled = true
                         }
-                    } catch (e: Exception) {
+                    }
+
+                    override fun onError(throwable: Throwable) {
                         runOnUiThread {
-                            chatLayout.removeViewAt(chatLayout.childCount - 1)
-                            addMessage("خطا در پاسخ هوش مصنوعی: ${e.message}")
+                            responseView.append(
+                                "\nخطا: ${throwable.message}"
+                            )
                             sendButton.isEnabled = true
                         }
                     }
                 }
-            }
+            )
+        } catch (e: Exception) {
+            responseView.append("\nخطا: ${e.message}")
+            sendButton.isEnabled = true
         }
     }
 
@@ -150,46 +183,19 @@ class MainActivity : Activity() {
 
             executor.execute {
                 try {
-                    val modelFile = File(filesDir, "royale-model.litertlm")
+                    val modelFile = File(filesDir, modelFileName)
 
                     contentResolver.openInputStream(uri).use { inputStream ->
                         requireNotNull(inputStream) {
                             "فایل مدل قابل خواندن نیست."
                         }
+
                         modelFile.outputStream().use { output ->
                             inputStream.copyTo(output)
                         }
                     }
 
-                    val newEngine = Engine(
-                        EngineConfig(
-                            modelPath = modelFile.absolutePath,
-                            backend = Backend.CPU(),
-                            cacheDir = cacheDir.absolutePath
-                        )
-                    )
-
-                    newEngine.initialize()
-                    engine = newEngine
-
-                    val newConversation = newEngine.createConversation(
-                        ConversationConfig(
-                            systemInstruction = Contents.of(
-                                "تو RoyaleAI هستی؛ مربی حرفه‌ای و فارسی‌زبان Clash Royale Ranked. " +
-                                "پاسخ‌هایت دقیق، کاربردی و مختصر باشند. " +
-                                "در تحلیل دک، دفاع، مدیریت اکسیر و تاکتیک مسابقه تخصص داشته باش."
-                            )
-                        )
-                    )
-
-                    conversation = newConversation
-                    modelReady = true
-
-                    runOnUiThread {
-                        addMessage("مدل هوش مصنوعی با موفقیت بارگذاری شد!")
-                        sendButton.isEnabled = true
-                        loadButton.text = "مدل بارگذاری شد"
-                    }
+                    initializeModel(modelFile)
 
                 } catch (e: Exception) {
                     runOnUiThread {
@@ -201,7 +207,82 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun addMessage(message: String) {
+    private fun loadModel(modelFile: File) {
+        loadButton.isEnabled = false
+        addMessage("در حال بارگذاری خودکار مدل...")
+
+        executor.execute {
+            try {
+                initializeModel(modelFile)
+            } catch (e: Exception) {
+                runOnUiThread {
+                    addMessage("بارگذاری مدل ناموفق بود: ${e.message}")
+                    loadButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    private fun initializeModel(modelFile: File) {
+        var newEngine: Engine? = null
+        var selectedBackend = "GPU"
+
+        try {
+            try {
+                newEngine = Engine(
+                    EngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = Backend.GPU(),
+                        cacheDir = cacheDir.absolutePath
+                    )
+                )
+                newEngine.initialize()
+
+            } catch (gpuError: Exception) {
+                selectedBackend = "CPU"
+
+                newEngine = Engine(
+                    EngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = Backend.CPU(),
+                        cacheDir = cacheDir.absolutePath
+                    )
+                )
+                newEngine.initialize()
+            }
+
+            val newConversation = newEngine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        "تو RoyaleAI هستی؛ مربی حرفه‌ای و فارسی‌زبان Clash Royale Ranked. " +
+                        "همیشه فارسی پاسخ بده. پاسخ‌ها دقیق، کاربردی و مختصر باشند. " +
+                        "در تحلیل دک، دفاع، مدیریت اکسیر و تاکتیک مسابقه تخصص داشته باش. " +
+                        "برای پرسش‌های ساده کوتاه جواب بده و بی‌دلیل طولانی فکر نکن. " +
+                        "اطلاعاتی را که از بازی یا تصویر نداری، حدس نزن."
+                    )
+                )
+            )
+
+            engine = newEngine
+            conversation = newConversation
+            modelReady = true
+
+            runOnUiThread {
+                addMessage("مدل با موفقیت بارگذاری شد. پردازنده: $selectedBackend")
+                sendButton.isEnabled = true
+                loadButton.isEnabled = true
+                loadButton.text = "مدل بارگذاری شده است"
+            }
+
+        } catch (e: Exception) {
+            runOnUiThread {
+                addMessage("راه‌اندازی مدل ناموفق بود: ${e.message}")
+                loadButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun addMessage(message: String): TextView {
         val text = TextView(this)
         text.text = message
         text.textSize = 16f
@@ -215,6 +296,7 @@ class MainActivity : Activity() {
         params.setMargins(0, 8, 0, 8)
 
         chatLayout.addView(text, params)
+        return text
     }
 
     override fun onDestroy() {
@@ -225,6 +307,7 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
             }
         }
+
         executor.shutdown()
         super.onDestroy()
     }
