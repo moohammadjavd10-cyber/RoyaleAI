@@ -1,3 +1,4 @@
+
 package com.royaleai.assistant
 
 import android.app.Activity
@@ -70,7 +71,7 @@ class MainActivity : Activity() {
         )
 
         input = EditText(this)
-        input.hint = "سؤالت درباره بازی رو بنویس..."
+        input.hint = "سؤالت درباره بازی رو بنوی..."
         input.setTextColor(white)
         input.setHintTextColor(Color.LTGRAY)
         input.setSingleLine(true)
@@ -109,6 +110,7 @@ class MainActivity : Activity() {
         }
 
         val savedModel = File(filesDir, modelFileName)
+
         if (savedModel.exists() && savedModel.length() > 0) {
             loadModel(savedModel)
         } else {
@@ -129,41 +131,52 @@ class MainActivity : Activity() {
         val responseView = addMessage("RoyaleAI: ")
 
         val activeConversation = conversation
+
         if (activeConversation == null) {
             sendButton.isEnabled = true
             return
         }
 
-        try {
-            activeConversation.sendMessageAsync(
-                message,
-                object : MessageCallback {
+        // اجرای درخواست خارج از نخ رابط کاربری
+        executor.execute {
+            try {
+                activeConversation.sendMessageAsync(
+                    message,
+                    object : MessageCallback {
 
-                    override fun onMessage(message: Message) {
-                        runOnUiThread {
-                            responseView.append(message.toString())
+                        override fun onMessage(message: Message) {
+                            runOnUiThread {
+                                responseView.append(message.toString())
+                            }
                         }
-                    }
 
-                    override fun onDone() {
-                        runOnUiThread {
-                            sendButton.isEnabled = true
+                        override fun onDone() {
+                            runOnUiThread {
+                                sendButton.isEnabled = true
+                            }
                         }
-                    }
 
-                    override fun onError(throwable: Throwable) {
-                        runOnUiThread {
-                            responseView.append(
-                                "\nخطا: ${throwable.message}"
-                            )
-                            sendButton.isEnabled = true
+                        override fun onError(throwable: Throwable) {
+                            runOnUiThread {
+                                responseView.append(
+                                    "\nخطا: ${throwable.message}"
+                                )
+                                sendButton.isEnabled = true
+                            }
                         }
-                    }
+                    },
+                    maxOutputToken = 192,
+                    thinkingConfig = ThinkingConfig(
+                        enableThinking = false,
+                        thinkingTokenBudget = 0
+                    )
+                )
+            } catch (e: Exception) {
+                runOnUiThread {
+                    responseView.append("\nخطا: ${e.message}")
+                    sendButton.isEnabled = true
                 }
-            )
-        } catch (e: Exception) {
-            responseView.append("\nخطا: ${e.message}")
-            sendButton.isEnabled = true
+            }
         }
     }
 
@@ -184,15 +197,28 @@ class MainActivity : Activity() {
             executor.execute {
                 try {
                     val modelFile = File(filesDir, modelFileName)
+                    val tempFile = File(filesDir, "$modelFileName.tmp")
 
                     contentResolver.openInputStream(uri).use { inputStream ->
                         requireNotNull(inputStream) {
                             "فایل مدل قابل خواندن نیست."
                         }
 
-                        modelFile.outputStream().use { output ->
+                        tempFile.outputStream().use { output ->
                             inputStream.copyTo(output)
                         }
+                    }
+
+                    if (!tempFile.exists() || tempFile.length() == 0L) {
+                        throw Exception("فایل مدل خالی است.")
+                    }
+
+                    if (modelFile.exists()) {
+                        modelFile.delete()
+                    }
+
+                    if (!tempFile.renameTo(modelFile)) {
+                        throw Exception("ذخیره فایل مدل ناموفق بود.")
                     }
 
                     initializeModel(modelFile)
@@ -224,57 +250,81 @@ class MainActivity : Activity() {
     }
 
     private fun initializeModel(modelFile: File) {
-        var newEngine: Engine? = null
+        var createdEngine: Engine? = null
         var selectedBackend = "GPU"
 
         try {
+            // ابتدا GPU امتحان می‌شود
+            var gpuEngine: Engine? = null
+
             try {
-                newEngine = Engine(
+                gpuEngine = Engine(
                     EngineConfig(
                         modelPath = modelFile.absolutePath,
                         backend = Backend.GPU(),
                         cacheDir = cacheDir.absolutePath
                     )
                 )
-                newEngine.initialize()
+
+                gpuEngine.initialize()
+                createdEngine = gpuEngine
 
             } catch (gpuError: Exception) {
+                try {
+                    gpuEngine?.close()
+                } catch (_: Exception) {
+                }
+
                 selectedBackend = "CPU"
 
-                newEngine = Engine(
+                // در صورت شکست GPU، از CPU استفاده می‌شود
+                createdEngine = Engine(
                     EngineConfig(
                         modelPath = modelFile.absolutePath,
                         backend = Backend.CPU(),
                         cacheDir = cacheDir.absolutePath
                     )
                 )
-                newEngine.initialize()
+
+                createdEngine!!.initialize()
             }
 
-            val newConversation = newEngine.createConversation(
+            val newConversation = createdEngine!!.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(
                         "تو RoyaleAI هستی؛ مربی حرفه‌ای و فارسی‌زبان Clash Royale Ranked. " +
                         "همیشه فارسی پاسخ بده. پاسخ‌ها دقیق، کاربردی و مختصر باشند. " +
                         "در تحلیل دک، دفاع، مدیریت اکسیر و تاکتیک مسابقه تخصص داشته باش. " +
-                        "برای پرسش‌های ساده کوتاه جواب بده و بی‌دلیل طولانی فکر نکن. " +
+                        "برای پرسش‌های ساده کوتاه جواب بده. " +
                         "اطلاعاتی را که از بازی یا تصویر نداری، حدس نزن."
+                    ),
+                    maxOutputToken = 192,
+                    thinkingConfig = ThinkingConfig(
+                        enableThinking = false,
+                        thinkingTokenBudget = 0
                     )
                 )
             )
 
-            engine = newEngine
+            engine = createdEngine
             conversation = newConversation
             modelReady = true
 
             runOnUiThread {
-                addMessage("مدل با موفقیت بارگذاری شد. پردازنده: $selectedBackend")
+                addMessage(
+                    "مدل با موفقیت بارگذاری شد. پردازنده: $selectedBackend"
+                )
                 sendButton.isEnabled = true
                 loadButton.isEnabled = true
                 loadButton.text = "مدل بارگذاری شده است"
             }
 
         } catch (e: Exception) {
+            try {
+                createdEngine?.close()
+            } catch (_: Exception) {
+            }
+
             runOnUiThread {
                 addMessage("راه‌اندازی مدل ناموفق بود: ${e.message}")
                 loadButton.isEnabled = true
@@ -293,9 +343,10 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        params.setMargins(0, 8, 0, 8)
 
+        params.setMargins(0, 8, 0, 8)
         chatLayout.addView(text, params)
+
         return text
     }
 
