@@ -78,3 +78,15 @@ The user's deck-specific cards (Giant, Zap, Fireball, Rage, Prince, Bomber, Mega
 ## Current decision
 
 No third-party weights have been copied into the Android app. No detector dependency or placeholder inference code has been added. The next engineering task is to inspect the MIT dataset generator and create a reproducible, legally cautious training/evaluation pipeline, then export one small detector to LiteRT and validate it on held-out match footage.
+
+### Dataset inspection update
+
+The English README of `wty-yy/Clash-Royale-Detection-Dataset` clarifies that the repository contains:
+- 154 sliced visual categories and 4,654 cropped slices, intended as inputs to a synthetic/generative dataset pipeline.
+- A separate manually annotated gameplay-frame dataset.
+- A card-classification subset limited to the 2.6 Hog Cycle deck.
+- An elixir-classification subset covering five elixir values.
+
+The annotation notes describe arena-only crops and unit-level labels, including some state attributes. This is more useful than a small generic image set, but it is not a ready-made, balanced 4,654-frame gameplay detector dataset. Training must combine the synthetic pipeline with manually labeled full-match frames and a held-out set from different matches/devices. The card classifier subset is not suitable for the user's deck.
+
+Reference: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/README_en.md
