@@ -12,6 +12,8 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.view.View
+import android.widget.FrameLayout
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
@@ -119,10 +121,30 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val rootFrame = FrameLayout(this)
+        val backgroundImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            try {
+                assets.open("royale_background.webp").use { stream ->
+                    setImageBitmap(BitmapFactory.decodeStream(stream))
+                }
+            } catch (_: Exception) {
+                setBackgroundColor(Color.rgb(8, 12, 28))
+            }
+        }
+        rootFrame.addView(backgroundImage, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        rootFrame.addView(View(this).apply {
+            setBackgroundColor(Color.argb(158, 3, 7, 20))
+        }, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(18, 18, 18, 18)
-        root.setBackgroundColor(Color.rgb(15, 20, 35))
+        root.setBackgroundColor(Color.TRANSPARENT)
 
         val title = TextView(this)
         title.text = "ROYALE AI"
@@ -217,7 +239,10 @@ class MainActivity : Activity() {
 
         root.addView(bottom)
 
-        setContentView(root)
+        rootFrame.addView(root, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(rootFrame)
 
         addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
 
