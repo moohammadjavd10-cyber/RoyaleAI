@@ -120,34 +120,45 @@ def manifest_path(entry: str, root: Path) -> Path:
     candidate = Path(entry.strip())
     if candidate.is_absolute():
         try:
-            return candidate.resolve().relative_to(root.resolve())
+            relative = candidate.resolve().relative_to(root.resolve())
         except ValueError:
             parts = candidate.parts
             if "part2" in parts:
-                return Path(*parts[parts.index("part2") + 1:])
-            raise ValueError(f"path is outside dataset root: {entry}")
-    parts = candidate.parts
-    if len(parts) >= 2 and parts[:2] == ("images", "part2"):
-        return Path(*parts[2:])
-    if parts and parts[0] == "part2":
-        return Path(*parts[1:])
-    return candidate
+                relative = Path(*parts[parts.index("part2") + 1:])
+            else:
+                raise ValueError(f"path is outside dataset root: {entry}")
+    else:
+        parts = candidate.parts
+        if len(parts) >= 2 and parts[:2] == ("images", "part2"):
+            relative = Path(*parts[2:])
+        elif parts and parts[0] == "part2":
+            relative = Path(*parts[1:])
+        else:
+            relative = candidate
+
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError(f"path traversal is not allowed: {entry}")
+    return relative
 
 
 def read_manifest(path: Path, root: Path) -> tuple[set[str], list[str]]:
     entries: set[str] = set()
     missing: list[str] = []
+    resolved_root = root.resolve()
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         value = line.strip()
         if not value or value.startswith("#"):
             continue
         try:
-            relative = manifest_path(value, root).as_posix()
+            relative_path = manifest_path(value, root)
+            target = (root / relative_path).resolve()
+            target.relative_to(resolved_root)  # Reject symlinks escaping the dataset root.
+            relative = relative_path.as_posix()
         except ValueError as exc:
             missing.append(f"{path}:{line_number}: {exc}")
             continue
         entries.add(relative)
-        if not (root / relative).is_file():
+        if not target.is_file():
             missing.append(f"{path}:{line_number}: missing {relative}")
     return entries, missing
 
