@@ -57,6 +57,26 @@ def normalize_labelme_label(label: str, names: dict[int, str]) -> int | None:
     return None
 
 
+def labelme_class_counts(shapes: list[Any], names: dict[int, str]) -> tuple[Counter[int], list[str]]:
+    """Count recognized LabelMe classes and report malformed/unknown shapes."""
+    counts: Counter[int] = Counter()
+    unknown: list[str] = []
+    for index, shape in enumerate(shapes):
+        if not isinstance(shape, dict):
+            unknown.append(f"shape {index}: expected object, got {type(shape).__name__}")
+            continue
+        label = shape.get("label")
+        if not isinstance(label, str) or not label:
+            unknown.append(f"shape {index}: missing or invalid label")
+            continue
+        class_id = normalize_labelme_label(label, names)
+        if class_id is None:
+            unknown.append(f"shape {index}: unknown label {label!r}")
+        else:
+            counts[class_id] += 1
+    return counts, unknown
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -192,15 +212,11 @@ def main() -> None:
                     raise ValueError("shapes is not a list")
                 json_count = len(shapes)
                 annotation_objects += json_count
-                for shape_index, shape in enumerate(shapes):
-                    label = str(shape.get("label", ""))
-                    class_id = normalize_labelme_label(label, names)
-                    if class_id is None:
-                        json_labels_known = False
-                        unknown_json_labels.append(
-                            f"{relative.as_posix()}: shape {shape_index}: unknown label {label!r}")
-                    else:
-                        json_class_counts[class_id] += 1
+                json_class_counts, unknown_shapes = labelme_class_counts(shapes, names)
+                if unknown_shapes:
+                    json_labels_known = False
+                    unknown_json_labels.extend(
+                        f"{relative.as_posix()}: {message}" for message in unknown_shapes)
                 if not data.get("imageWidth") or not data.get("imageHeight"):
                     bad_json.append(relative.with_suffix(".json").as_posix() + ": missing image dimensions")
             except (json.JSONDecodeError, OSError, ValueError) as exc:
