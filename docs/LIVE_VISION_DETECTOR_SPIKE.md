@@ -98,3 +98,7 @@ The capture exporter now targets a maximum width of 640 px (previously 320 px) a
 ## Frame ownership and freshness safety
 
 The Activity replaces and recycles its retained frame under a shared lock and exposes a snapshot helper that returns an independent bitmap copy. A future detector must use that snapshot and recycle its own copy after inference; it must never retain or recycle the Activity-owned frame. The decode worker stores only the newest pending JPEG and drains the latest value, preventing an unbounded queue of stale frames if decoding falls behind the 2 FPS capture cadence. UI status updates use copied width/height values rather than reading a bitmap after it may have been recycled. These safeguards prepare the handoff, but do not constitute detector inference.
+
+## Automated regression checks
+
+The Android CI workflow runs `:app:testDebugUnitTest` before `:app:assembleDebug`. The latest-frame mailbox has JVM tests for newest-value replacement, take-and-empty behavior, and clearing a pending frame. These tests cover queue semantics only; they do not validate troop recognition or device capture performance.
