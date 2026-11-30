@@ -90,3 +90,7 @@ The English README of `wty-yy/Clash-Royale-Detection-Dataset` clarifies that the
 The annotation notes describe arena-only crops and unit-level labels, including some state attributes. This is more useful than a small generic image set, but it is not a ready-made, balanced 4,654-frame gameplay detector dataset. Training must combine the synthetic pipeline with manually labeled full-match frames and a held-out set from different matches/devices. The card classifier subset is not suitable for the user's deck.
 
 Reference: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/README_en.md
+
+## Capture-pipeline preparation (PR change)
+
+The capture exporter now targets a maximum width of 640 px (previously 320 px) and JPEG quality 75 (previously 65), retaining the existing 500 ms export cadence. This is a preparatory capture-quality improvement only; it does not add inference and its CPU, memory, and broadcast cost still needs measurement on the target phone. The full-screen frame is retained for now; arena cropping should be implemented only after the actual game viewport geometry is measured.
