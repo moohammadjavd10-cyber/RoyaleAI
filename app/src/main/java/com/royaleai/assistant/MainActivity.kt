@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                         // Capture dimensions before posting: the bitmap may be replaced and recycled first.
                         runOnUiThread {
                             if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
-                                captureStatus.text = "فریم تصویری آماده تحلیل است · ${width}×${height} · تشخیص نیروها هنوز فعال نیست"
+                                captureStatus.text = "فریم آماده تحلیل · ${width}×${height} · شماره ${packet.metadata.sequence} · تشخیص نیروها هنوز فعال نیست"
                             }
                         }
                     }
