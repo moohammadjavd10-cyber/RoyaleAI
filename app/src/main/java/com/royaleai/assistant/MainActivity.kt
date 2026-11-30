@@ -127,12 +127,24 @@ class MainActivity : Activity() {
     private fun sendUserMessage() {
         val message = input.text.toString().trim()
 
-        if (message.isEmpty() || !modelReady) return
+        if (message.isEmpty()) return
 
         input.text.clear()
-        sendButton.isEnabled = false
-
         addMessage("شما: $message")
+
+        // Answer supported tactical situations locally, without waiting for the language model.
+        val tacticalAnswer = TacticalCoach.answer(message)
+        if (tacticalAnswer != null) {
+            addMessage("RoyaleAI:\n$tacticalAnswer")
+            return
+        }
+
+        if (!modelReady) {
+            addMessage("برای سؤال‌های آزاد، ابتدا مدل را بارگذاری کن. فعلاً پاسخ تاکتیکی آماده‌ای برای این موقعیت ندارم.")
+            return
+        }
+
+        sendButton.isEnabled = false
 
         val responseView = addMessage("RoyaleAI: در حال فکر کردن...")
 
