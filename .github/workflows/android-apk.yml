@@ -16,6 +16,14 @@ jobs:
       - name: Get source code
         uses: actions/checkout@v4
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test dataset audit tooling
+        run: python -m unittest discover -s tools -p 'test_*.py' -v
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
