@@ -107,9 +107,13 @@ class DatasetAuditTests(unittest.TestCase):
             self.assertEqual(read_class_names(root), {0: "Giant", 1: "Bomber"})
 
     def test_labelme_state_suffix_maps_to_base_class(self):
-        names = {0: "king-tower", 1: "giant", 2: "pad_0"}
+        # Labels verified against the upstream dataset's LabelMe JSON files.
+        names = {0: "king-tower", 1: "giant", 2: "pad_0",
+                 3: "tower-bar", 4: "text"}
         self.assertEqual(normalize_labelme_label("king-tower1_freeze", names), 0)
         self.assertEqual(normalize_labelme_label("giant0_attack", names), 1)
+        self.assertEqual(normalize_labelme_label("tower-bar1", names), 3)
+        self.assertEqual(normalize_labelme_label("text", names), 4)
         self.assertEqual(normalize_labelme_label("unknown0", names), None)
 
     def test_labelme_class_counts_reports_unknown_and_malformed_shapes(self):
