@@ -155,7 +155,7 @@ class DatasetAuditTests(unittest.TestCase):
         problems = validate_labelme_shapes(shapes, 10, 10)
         self.assertEqual(len(problems), 5)
         self.assertIn("outside declared image bounds", problems[0])
-        self.assertEqual(sum("coordinates must be finite numbers" in item for item in problems), 2)
+        self.assertEqual(sum("coordinates must be finite numbers" in item for item in problems), 3)
         self.assertTrue(any("at least two points" in item for item in problems))
 
     def test_padding_names_are_not_valid_detection_classes(self):
