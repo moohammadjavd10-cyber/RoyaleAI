@@ -102,7 +102,7 @@ python tools/audit_clash_royale_dataset.py /path/to/images/part2 \
   --val-manifest /path/to/val.txt
 ```
 
-It reports image/annotation coverage, malformed LabelMe and YOLO entries, invalid or padding class IDs, normalized-box bounds, image-level JSON/YOLO object-count differences, and (where every LabelMe label is recognized) per-image class-count differences. LabelMe state suffixes such as `giant0_attack` and `king-tower1_freeze` are normalized to their base class for comparison. Unknown LabelMe labels are surfaced separately rather than silently treated as matching.
+It reports image/annotation coverage, malformed LabelMe and YOLO entries, invalid or padding class IDs, normalized YOLO-box bounds, LabelMe point-geometry errors against declared image dimensions, image-level JSON/YOLO object-count differences, and (where every LabelMe label is recognized) per-image class-count differences. A malformed top-level JSON value is reported as invalid input instead of crashing the audit. LabelMe state suffixes such as `giant0_attack` and `king-tower1_freeze` are normalized to their base class for comparison. Unknown LabelMe labels are surfaced separately rather than silently treated as matching.
 
 Manifest checks normalize common `images/part2/` and `part2/` prefixes, detect missing files and exact path overlap, and report source/episode groups shared between train and validation. The default grouping depth is two path components; verify this against the actual recording/episode layout before interpreting leakage results. Optional `--hash-images` detects byte-identical duplicate images at additional I/O cost.
 
