@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names, normalize_labelme_label)
+from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names, normalize_labelme_label, labelme_class_counts)
 
 
 class DatasetAuditTests(unittest.TestCase):
@@ -54,6 +54,17 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(normalize_labelme_label("king-tower1_freeze", names), 0)
         self.assertEqual(normalize_labelme_label("giant0_attack", names), 1)
         self.assertEqual(normalize_labelme_label("unknown0", names), None)
+
+    def test_labelme_class_counts_reports_unknown_and_malformed_shapes(self):
+        names = {0: "giant", 1: "bomber"}
+        counts, unknown = labelme_class_counts(
+            [{"label": "giant0_attack"}, {"label": "not-a-class"}, None,
+             {"label": ""}], names)
+        self.assertEqual(counts, {0: 1})
+        self.assertEqual(len(unknown), 3)
+        self.assertIn("unknown label", unknown[0])
+        self.assertIn("expected object", unknown[1])
+        self.assertIn("invalid label", unknown[2])
 
     def test_padding_names_are_not_valid_detection_classes(self):
         self.assertEqual(valid_class_ids_from_names({0: "giant", 1: "pad_0", 2: "bomber"}), {0, 2})
