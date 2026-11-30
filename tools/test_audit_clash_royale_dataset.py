@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names, normalize_labelme_label, labelme_class_counts)
+from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names, normalize_labelme_label, labelme_class_counts, validate_labelme_shapes)
 
 
 class DatasetAuditTests(unittest.TestCase):
@@ -65,6 +65,19 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertIn("unknown label", unknown[0])
         self.assertIn("expected object", unknown[1])
         self.assertIn("invalid label", unknown[2])
+
+    def test_labelme_geometry_checks_bounds_and_point_format(self):
+        shapes = [
+            {"label": "giant", "points": [[1, 2], [8, 9]]},
+            {"label": "bomber", "points": [[-1, 2], [8, 9]]},
+            {"label": "bomber", "points": [[1, 2], ["bad", 9]]},
+            {"label": "bomber", "points": []},
+        ]
+        problems = validate_labelme_shapes(shapes, 10, 10)
+        self.assertEqual(len(problems), 3)
+        self.assertIn("outside declared image bounds", problems[0])
+        self.assertIn("coordinates must be numeric", problems[1])
+        self.assertIn("at least two points", problems[2])
 
     def test_padding_names_are_not_valid_detection_classes(self):
         self.assertEqual(valid_class_ids_from_names({0: "giant", 1: "pad_0", 2: "bomber"}), {0, 2})
