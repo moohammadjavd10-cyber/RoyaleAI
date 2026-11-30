@@ -18,6 +18,8 @@ import android.widget.*
 import com.google.ai.edge.litertlm.*
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : Activity() {
 
@@ -32,6 +34,8 @@ class MainActivity : Activity() {
     private var latestGameplayFrame: Bitmap? = null
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
+    private val pendingFrameJpeg = AtomicReference<ByteArray?>(null)
+    private val frameDecodeScheduled = AtomicBoolean(false)
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -48,23 +52,43 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_FRAME) return
             val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
-            frameExecutor.execute {
-                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
-                synchronized(gameplayFrameLock) {
-                    val previous = latestGameplayFrame
-                    latestGameplayFrame = decoded
-                    previous?.recycle()
-                }
-                runOnUiThread {
-                    if (captureActive) {
-                        captureStatus.text = "فریم تصویری آماده تحلیل است · " + decoded.width + "×" + decoded.height + " · تشخیص نیروها هنوز فعال نیست"
-                    }
-                }
-            }
+            // Keep only the newest compressed frame; never queue stale frames behind slow decoding.
+            pendingFrameJpeg.set(bytes)
+            scheduleLatestFrameDecode()
+
         }
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+
+    private fun scheduleLatestFrameDecode() {
+        if (!frameDecodeScheduled.compareAndSet(false, true)) return
+        frameExecutor.execute {
+            try {
+                while (true) {
+                    val jpeg = pendingFrameJpeg.getAndSet(null) ?: break
+                    val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
+                    val width = decoded.width
+                    val height = decoded.height
+                    synchronized(gameplayFrameLock) {
+                        val previous = latestGameplayFrame
+                        latestGameplayFrame = decoded
+                        previous?.recycle()
+                    }
+                    // Capture dimensions before posting: the bitmap may be replaced and recycled first.
+                    runOnUiThread {
+                        if (captureActive && !isFinishing) {
+                            captureStatus.text = "فریم تصویری آماده تحلیل است · ${width}×${height} · تشخیص نیروها هنوز فعال نیست"
+                        }
+                    }
+                }
+            } finally {
+                frameDecodeScheduled.set(false)
+                // Close the race where a new frame arrived just as the worker was exiting.
+                if (pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
+            }
+        }
+    }
 
     // Return an independent bitmap so detector inference never races with frame replacement.
     private fun snapshotGameplayFrame(): Bitmap? = synchronized(gameplayFrameLock) {
@@ -520,6 +544,7 @@ class MainActivity : Activity() {
             try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
             try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
+        pendingFrameJpeg.set(null)
         frameExecutor.shutdownNow()
         synchronized(gameplayFrameLock) {
             latestGameplayFrame?.recycle()
