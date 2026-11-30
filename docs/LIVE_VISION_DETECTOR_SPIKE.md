@@ -166,3 +166,17 @@ References:
 - https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Clash%20Royale%20dataset%20annotation.md
 - https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Images%20annotate%20logs.md
 - https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/images/part2/ClashRoyale_detection.yaml
+
+
+## Reproducible local dataset audit tool
+
+Added `tools/audit_clash_royale_dataset.py`. It uses only the Python standard library and does not modify source data. Given a local `images/part2` directory, it reports image/LabelMe/YOLO pairing, annotation and parsed-object counts, class frequencies, malformed boxes/JSON, match-level grouping, and optionally exact duplicate images.
+
+Example:
+
+```bash
+python tools/audit_clash_royale_dataset.py /path/to/Clash-Royale-Detection-Dataset/images/part2
+python tools/audit_clash_royale_dataset.py /path/to/Clash-Royale-Detection-Dataset/images/part2 --hash-images
+```
+
+The tool deliberately recommends splitting by match/video group to avoid adjacent frames from the same match leaking across train and validation sets. It is an audit aid, not a substitute for manual label review or a held-out real-device evaluation.
