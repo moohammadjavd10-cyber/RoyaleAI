@@ -32,7 +32,7 @@ class MainActivity : Activity() {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS) return
             val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
             val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
-            captureStatus.text = if (state == "running") "اتصال تصویر زنده برقرار است · فریم: $frames" else state
+            captureStatus.text = if (state == "running") "دریافت فریم فعال است؛ تشخیص نیروها هنوز فعال نیست · فریم: $frames" else state
         }
     }
 
@@ -73,7 +73,7 @@ class MainActivity : Activity() {
         root.addView(captureButton)
 
         captureStatus = TextView(this)
-        captureStatus.text = "تحلیل زنده هنوز فعال نیست"
+        captureStatus.text = "دریافت تصویر ممکن است؛ تشخیص زنده نیروها هنوز فعال نیست"
         captureStatus.setTextColor(Color.LTGRAY)
         captureStatus.gravity = Gravity.CENTER
         root.addView(captureStatus)
@@ -81,6 +81,29 @@ class MainActivity : Activity() {
         loadButton = Button(this)
         loadButton.text = "انتخاب و بارگذاری مدل هوش مصنوعی"
         root.addView(loadButton)
+
+        // One-tap tactical prompts for common match situations.
+        val quickRowOne = LinearLayout(this)
+        quickRowOne.orientation = LinearLayout.HORIZONTAL
+        val quickRowTwo = LinearLayout(this)
+        quickRowTwo.orientation = LinearLayout.HORIZONTAL
+
+        fun addQuickButton(parent: LinearLayout, title: String, prompt: String) {
+            val button = Button(this)
+            button.text = title
+            parent.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            button.setOnClickListener {
+                input.setText(prompt)
+                sendUserMessage()
+            }
+        }
+
+        addQuickButton(quickRowOne, "دفاع گولم", "گولم با پشتیبان وارد زمین من شده؛ با دکم چطور دفاع کنم؟")
+        addQuickButton(quickRowOne, "دفاع بالون", "بالون به سمت برج من می‌آید؛ الان چه کارتی بگذارم؟")
+        addQuickButton(quickRowTwo, "پکا و جادوگر", "پکا همراه جادوگر حمله کرده؛ ترتیب دفاع چیست؟")
+        addQuickButton(quickRowTwo, "اکسیر کم", "اکسیر کم دارم و حریف فشار می‌آورد؛ چه کارتی بگذارم؟")
+        root.addView(quickRowOne)
+        root.addView(quickRowTwo)
 
         val scroll = ScrollView(this)
 
