@@ -349,3 +349,28 @@ This is currently the best *reported model-quality lead*, but it is cloud-served
 Sources:
 - https://universe.roboflow.com/clash-royale-data-collection/clash-royale-bhjq1
 - https://universe.roboflow.com/clash-royale-data-collection/clash-royale-bhjq1/dataset/2
+
+
+
+## Two additional Roboflow candidates reviewed (2026-12-01)
+
+### DargoX / clash-royale-kozno
+- Public page lists YOLOv11s, 122 classes, mAP@50 91.0%, precision 82.9%, recall 91.8%.
+- Model's linked dataset version contains 483 images; the project overview shows 201 preview images. The README/description is empty.
+- User deck coverage visible: Giant, Fireball, Bomber, Lumberjack, Mega Minion, Prince, Rage. Zap not visible in the listed class inventory.
+- Inference snippet uses Roboflow Serverless API, not offline local execution.
+- License is CC BY-NC-SA 4.0, which adds non-commercial and share-alike obligations; unsuitable as a default dependency for a distributable app without a deliberate license review.
+- Conclusion: metrics are promising but not sufficiently auditable; tiny dataset and hosted inference make it a benchmark lead only.
+
+### Clash Royale RL / ally-enemy card detector
+- Public page declares MIT, 389 overview images, two classes (ally, enemy), RF-DETR Small model linked to dataset version 5 (630 images).
+- Reported metrics: mAP@50 96.5%, precision 92.9%, recall 92.0%.
+- This identifies team affiliation, not troop identity, and public inference is also via Roboflow Serverless API.
+- Could be a useful auxiliary concept for ally/enemy association, but no verified downloadable checkpoint or Android LiteRT export, and only 630 linked dataset images.
+- Conclusion: not a troop detector and not a direct fit for the current offline milestone.
+
+These findings do not change the integration decision: no third-party weights, network inference, or extra Android dependency should be added until an offline artifact, exact I/O, rights, and target-device benchmarks are verified.
+
+Sources:
+- https://universe.roboflow.com/dargox/clash-royale-kozno
+- https://universe.roboflow.com/clash-royale-rl/clash-royale-xy2jw-lvgzn-w7bhp-z4lhi
