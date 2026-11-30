@@ -35,6 +35,8 @@ jobs:
           test "$(stat -c%s katacr-test/gameplay.mp4)" -gt 1000000
       - name: Inspect class maps and export both models to float32 TFLite
         run: |
+          git clone --depth 1 https://github.com/wty-yy/KataCR.git katacr-source
+          export PYTHONPATH="$GITHUB_WORKSPACE/katacr-source:$PYTHONPATH"
           python - <<'PY'
           from ultralytics import YOLO
           import json
