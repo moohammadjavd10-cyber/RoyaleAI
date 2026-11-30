@@ -1,0 +1,68 @@
+name: Audit new Clash Royale dataset
+on:
+  push:
+    branches: [detector-validation]
+    paths: [.github/workflows/hf-dataset-audit.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dataset reader
+        run: python -m pip install --upgrade datasets huggingface_hub
+      - name: Audit class coverage and metadata
+        run: |
+          python - <<'PY'
+          from datasets import load_dataset
+          from collections import Counter
+          import json, pathlib
+          report = {
+            "dataset": "SudhishNeel/clash-royale-detection",
+            "configs": {},
+            "deck_targets": ["giant", "prince", "bomber", "mega-minion", "lumberjack", "rage", "zap", "fireball"],
+            "notes": [
+              "Counts are dataset coverage only, not detector accuracy.",
+              "Synthetic arena frames and graded crops are separate configurations.",
+              "This audit does not copy data or model files into the Android app."
+            ]
+          }
+          for config in ("crops", "synthetic_arena"):
+            try:
+              ds = load_dataset("SudhishNeel/clash-royale-detection", config, split="train", streaming=True)
+              counts = Counter()
+              feature = str(ds.features)
+              total = 0
+              for row in ds:
+                total += 1
+                label = row.get("label")
+                if isinstance(label, dict):
+                  label = label.get("name", str(label))
+                if label is not None:
+                  counts[str(label)] += 1
+              report["configs"][config] = {
+                "rows": total,
+                "classes": dict(sorted(counts.items())),
+                "features": feature[:5000]
+              }
+            except Exception as e:
+              report["configs"][config] = {"error": repr(e)}
+          for config, data in report["configs"].items():
+            print(f"CONFIG {config}: rows={data.get('rows')} error={data.get('error')}")
+            counts = data.get("classes", {})
+            for target in report["deck_targets"]:
+              matches = {k:v for k,v in counts.items() if target in k.lower()}
+              print(f"  {target}: {matches}")
+          pathlib.Path("dataset-audit.json").write_text(json.dumps(report, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hf-clash-royale-dataset-audit
+          path: dataset-audit.json
+          retention-days: 14
