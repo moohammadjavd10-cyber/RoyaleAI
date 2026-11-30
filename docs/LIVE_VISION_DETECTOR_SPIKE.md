@@ -94,3 +94,7 @@ Reference: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/
 ## Capture-pipeline preparation (PR change)
 
 The capture exporter now targets a maximum width of 640 px (previously 320 px) and JPEG quality 75 (previously 65), retaining the existing 500 ms export cadence. This is a preparatory capture-quality improvement only; it does not add inference and its CPU, memory, and broadcast cost still needs measurement on the target phone. The full-screen frame is retained for now; arena cropping should be implemented only after the actual game viewport geometry is measured.
+
+## Frame ownership safety
+
+The Activity now replaces and recycles its retained frame under a shared lock and exposes a snapshot helper that returns an independent bitmap copy. A future detector must use that snapshot and recycle its own copy after inference; it must never retain or recycle the Activity-owned frame. This avoids a use-after-recycle race when capture continues while inference is running.
