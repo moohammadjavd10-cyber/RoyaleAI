@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 from collections import defaultdict
 from pathlib import Path
 
@@ -19,8 +20,8 @@ SPLITS = ("train", "val", "test")
 
 def split_groups(entries: set[str], ratios: tuple[float, float, float],
                  depth: int = 2, seed: str = "royaleai-v1") -> dict[str, list[str]]:
-    if len(ratios) != 3 or any(r <= 0 for r in ratios):
-        raise ValueError("three positive split ratios are required")
+    if len(ratios) != 3 or any(not math.isfinite(r) or r <= 0 for r in ratios):
+        raise ValueError("three finite, positive split ratios are required")
     total = sum(ratios)
     normalized = tuple(r / total for r in ratios)
     groups: dict[str, list[str]] = defaultdict(list)
@@ -72,8 +73,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.group_depth < 1:
         parser.error("--group-depth must be at least 1")
-    if any(r <= 0 for r in args.ratios):
-        parser.error("all split ratios must be positive")
+    if any(not math.isfinite(r) or r <= 0 for r in args.ratios):
+        parser.error("all split ratios must be finite and positive")
 
     root = args.part2.expanduser().resolve()
     manifest = args.manifest.expanduser().resolve()
