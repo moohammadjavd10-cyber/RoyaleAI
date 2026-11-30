@@ -183,6 +183,7 @@ def main() -> None:
 
         json_count = None
         json_class_counts: Counter[int] = Counter()
+        json_labels_known = True
         if json_path.is_file():
             try:
                 data: dict[str, Any] = json.loads(json_path.read_text(encoding="utf-8"))
@@ -195,6 +196,7 @@ def main() -> None:
                     label = str(shape.get("label", ""))
                     class_id = normalize_labelme_label(label, names)
                     if class_id is None:
+                        json_labels_known = False
                         unknown_json_labels.append(
                             f"{relative.as_posix()}: shape {shape_index}: unknown label {label!r}")
                     else:
@@ -212,7 +214,7 @@ def main() -> None:
             if json_count is not None:
                 if parsed_rows - before != json_count:
                     json_yolo_count_mismatches.append(relative.as_posix())
-                if not unknown_json_labels and json_class_counts != yolo_class_counts:
+                if json_labels_known and json_class_counts != yolo_class_counts:
                     json_yolo_class_mismatches.append(relative.as_posix())
 
         if args.hash_images:
