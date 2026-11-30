@@ -106,6 +106,8 @@ It reports image/annotation coverage, malformed LabelMe and YOLO entries, invali
 
 Manifest checks normalize common `images/part2/` and `part2/` prefixes, detect missing files and exact path overlap, and report source/episode groups shared between train and validation. The default grouping depth is two path components; verify this against the actual recording/episode layout before interpreting leakage results. Optional `--hash-images` detects byte-identical duplicate images at additional I/O cost.
 
+The audit also reports `class_group_support` (how many independent groups contain each YOLO class) and `group_class_frequency` (per-group object counts). Use these fields to identify classes that appear in too few independent matches before creating a detector split; a high total object count concentrated in one or two groups is not sufficient evidence of generalization. The group splitter rejects non-finite or non-positive ratios and keeps each configured group indivisible. Its ratios are approximate because whole groups cannot be subdivided, and it does not perform class-balanced stratification.
+
 The audit is a data-integrity check, not a label-quality or model-accuracy benchmark. In particular, matching class counts do not prove bounding boxes are correct. The Python unit tests run in Android CI before the APK build, so a broken audit utility blocks release artifacts.
 
 ## Capture-pipeline preparation (PR change)
