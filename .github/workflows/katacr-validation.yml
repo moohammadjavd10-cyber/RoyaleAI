@@ -27,8 +27,8 @@ jobs:
       - name: Download official KataCR weights and test footage
         run: |
           mkdir -p katacr-test/frames katacr-test/output
-          gdown --fuzzy "https://drive.google.com/file/d/1DMD-EYXa1qn8lN4JjPQ7UIuOMwaqS5w_/view" -O katacr-test/detector1.pt
-          gdown --fuzzy "https://drive.google.com/file/d/1yEq-6liLhs_pUfipJM1E-tMj6l4FSbxD/view" -O katacr-test/detector2.pt
+          gdown "https://drive.google.com/file/d/1DMD-EYXa1qn8lN4JjPQ7UIuOMwaqS5w_/view" -O katacr-test/detector1.pt
+          gdown "https://drive.google.com/file/d/1yEq-6liLhs_pUfipJM1E-tMj6l4FSbxD/view" -O katacr-test/detector2.pt
           curl -fL --retry 3 https://raw.githubusercontent.com/rohin19/ERA/main/assets/hugovsron.mp4 -o katacr-test/gameplay.mp4
           test "$(stat -c%s katacr-test/detector1.pt)" -gt 10000000
           test "$(stat -c%s katacr-test/detector2.pt)" -gt 10000000
