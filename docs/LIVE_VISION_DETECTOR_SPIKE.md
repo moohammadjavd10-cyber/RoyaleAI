@@ -47,7 +47,7 @@ Reference: https://hackmd.io/@CROD/HkAAHSN68
 
 ## Required pipeline
 
-1. Preserve a sufficiently detailed frame for vision. The existing 320 px-wide JPEG export is likely too destructive for small troop identification. Prefer cropping the arena from a higher-resolution capture before resizing to the model's input size.
+1. Preserve a sufficiently detailed frame for vision. The existing export is capped at 640 px wide, but full-screen downscaling may still erase small troop details. Prefer cropping the arena from a higher-resolution capture before resizing to the model's input size.
 2. Use a single-worker, latest-frame-only inference queue. Drop stale frames rather than building latency.
 3. Give the detector exclusive ownership of its input bitmap/buffer; do not allow the capture receiver to recycle a frame while inference is reading it.
 4. Decode model output and apply confidence filtering plus class-aware NMS.
