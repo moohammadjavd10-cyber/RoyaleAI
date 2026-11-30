@@ -1,6 +1,11 @@
 package com.royaleai.assistant
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
@@ -18,6 +23,18 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var sendButton: Button
     private lateinit var loadButton: Button
+    private lateinit var captureButton: Button
+    private lateinit var captureStatus: TextView
+    private var captureReceiverRegistered = false
+
+    private val captureStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_STATUS) return
+            val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
+            val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
+            captureStatus.text = if (state == "running") "اتصال تصویر زنده برقرار است · فریم: $frames" else state
+        }
+    }
 
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -50,6 +67,16 @@ class MainActivity : Activity() {
         subtitle.setTextColor(white)
         subtitle.gravity = Gravity.CENTER
         root.addView(subtitle)
+
+        captureButton = Button(this)
+        captureButton.text = "شروع دریافت زنده از صفحه بازی"
+        root.addView(captureButton)
+
+        captureStatus = TextView(this)
+        captureStatus.text = "تحلیل زنده هنوز فعال نیست"
+        captureStatus.setTextColor(Color.LTGRAY)
+        captureStatus.gravity = Gravity.CENTER
+        root.addView(captureStatus)
 
         loadButton = Button(this)
         loadButton.text = "انتخاب و بارگذاری مدل هوش مصنوعی"
@@ -100,6 +127,26 @@ class MainActivity : Activity() {
         setContentView(root)
 
         addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
+
+        captureButton.setOnClickListener {
+            if (captureStatus.text.toString().contains("برقرار است")) {
+                startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                captureButton.text = "شروع دریافت زنده از صفحه بازی"
+                captureStatus.text = "دریافت تصویر متوقف شد"
+            } else {
+                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                startActivityForResult(manager.createScreenCaptureIntent(), 200)
+            }
+        }
+
+        val captureFilter = IntentFilter(ScreenCaptureService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(captureStatusReceiver, captureFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(captureStatusReceiver, captureFilter)
+        }
+        captureReceiverRegistered = true
 
         loadButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -179,6 +226,21 @@ class MainActivity : Activity() {
         data: Intent?
     ) {
         super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode == 200) {
+            if (resultCode == RESULT_OK && data != null) {
+                val serviceIntent = Intent(this, ScreenCaptureService::class.java).apply {
+                    putExtra(ScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, data)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(serviceIntent) else startService(serviceIntent)
+                captureButton.text = "در حال اتصال به صفحه بازی..."
+                captureStatus.text = "منتظر دریافت تصویر زنده..."
+            } else {
+                captureStatus.text = "مجوز دریافت صفحه داده نشد"
+            }
+            return
+        }
 
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
@@ -390,6 +452,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (captureReceiverRegistered) {
+            try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
+        }
         executor.execute {
             try {
                 conversation?.close()
