@@ -114,3 +114,22 @@ A closer review of the Cryale README rules it out as a direct Android drop-in, d
 Therefore Cryale remains a useful reference for arena/card/elixir region decomposition and dataset construction, not a model we should bundle or claim as offline-compatible until weight provenance, export compatibility, and target-device performance are independently verified.
 
 Reference: https://github.com/2abet/Cryale#model-verification
+
+
+## JanDalhuysen/clash_royale_ai review (2026-11-30)
+
+This repository is a useful research reference, but it is not a shippable model source:
+
+- GitHub repository metadata reports no declared license. Its YOLO weights and bundled game/card visual assets therefore have no verified redistribution grant for RoyaleAI.
+- The README describes a pipeline with manually annotated emulator gameplay frames, card template matching, and a separate synthetic troop-data generator. The synthetic generator composites extracted transparent sprites onto arena backgrounds; it is not evidence that the resulting images match real in-match rendering, occlusion, effects, perspective, or animation.
+- The checked-in `generate_troop_data.py` defaults to only 500 generated images, hard-codes a 119-entry class map, and uses fixed scale range 0.6–0.7 plus simple random placement. The mapping includes repeated sprite-directory names assigned to different class IDs (for example skeleton and cannon variants), which risks class-label ambiguity. The checked-in `data.yaml` names its 119 classes as card classes, while the troop generator comments describe troop classes; the shown training config points to `train/images` and `valid/images`, not the generator's `data/troops_dataset/images` output. This is a material configuration inconsistency.
+- The committed `runs/detect/train8/results.csv` records final epoch 100 validation precision 0.61833, recall 0.44444, mAP50 0.49461 and mAP50-95 0.40449. These are well below RoyaleAI's initial target (0.85 precision / 0.80 recall). The training run uses 640px input and YOLOv8n; these metrics do not establish performance on real held-out gameplay clips or Android.
+- The repository includes a ~6.9 MB `best.pt` file, but its presence does not establish a usable LiteRT export, compatible operators, offline Android runtime, or target-phone latency.
+
+Decision: do not import its weights or visual assets. Reuse only general engineering ideas (manual full-frame labeling, sprite-based synthetic augmentation as a supplement, and separating card/UI recognition from troop detection). Any future model must be trained/evaluated with a consistent class map, verified rights, and held-out real match footage.
+
+References:
+- https://github.com/JanDalhuysen/clash_royale_ai
+- https://github.com/JanDalhuysen/clash_royale_ai/blob/main/generate_troop_data.py
+- https://github.com/JanDalhuysen/clash_royale_ai/blob/main/data.yaml
+- https://github.com/JanDalhuysen/clash_royale_ai/blob/main/runs/detect/train8/results.csv
