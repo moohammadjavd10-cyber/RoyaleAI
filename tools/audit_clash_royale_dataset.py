@@ -256,11 +256,15 @@ def main() -> None:
         "train_validation_audit": split_report,
         "missing_json_count": len(missing_json), "missing_txt_count": len(missing_txt),
         "bad_json_count": len(bad_json), "label_error_count": len(errors),
-        "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),\n        "json_yolo_class_mismatch_count": len(json_yolo_class_mismatches),\n        "unknown_json_label_count": len(unknown_json_labels),
+        "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),
+        "json_yolo_class_mismatch_count": len(json_yolo_class_mismatches),
+        "unknown_json_label_count": len(unknown_json_labels),
         "examples": {
             "missing_json": missing_json[:20], "missing_txt": missing_txt[:20],
             "bad_json": bad_json[:20], "label_errors": errors[:30],
-            "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],\n            "json_yolo_class_mismatches": json_yolo_class_mismatches[:20],\n            "unknown_json_labels": unknown_json_labels[:30],
+            "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],
+            "json_yolo_class_mismatches": json_yolo_class_mismatches[:20],
+            "unknown_json_labels": unknown_json_labels[:30],
         },
         "exact_duplicate_groups": duplicate_hashes[:50],
         "notes": [
