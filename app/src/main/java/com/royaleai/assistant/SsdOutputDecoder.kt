@@ -31,7 +31,7 @@ object SsdOutputDecoder {
             val score = scores[index]
             val rawClass = classIds[index]
             if (!score.isFinite() || score < scoreThreshold || score > 1f) continue
-            if (!rawClass.isFinite() || rawClass < 0f || rawClass > Int.MAX_VALUE.toFloat()) continue
+            if (!rawClass.isFinite() || rawClass < 0f || rawClass > Int.MAX_VALUE.toFloat() || rawClass % 1f != 0f) continue
 
             val offset = index * 4
             val top = boxesYxyx[offset]
