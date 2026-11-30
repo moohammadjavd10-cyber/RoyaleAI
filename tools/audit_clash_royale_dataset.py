@@ -122,11 +122,7 @@ def manifest_path(entry: str, root: Path) -> Path:
         try:
             relative = candidate.resolve().relative_to(root.resolve())
         except ValueError:
-            parts = candidate.parts
-            if "part2" in parts:
-                relative = Path(*parts[parts.index("part2") + 1:])
-            else:
-                raise ValueError(f"path is outside dataset root: {entry}")
+            raise ValueError(f"path is outside dataset root: {entry}")
     else:
         parts = candidate.parts
         if len(parts) >= 2 and parts[:2] == ("images", "part2"):
