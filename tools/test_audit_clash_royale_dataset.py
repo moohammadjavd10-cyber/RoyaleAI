@@ -88,7 +88,7 @@ class DatasetAuditTests(unittest.TestCase):
                     ],
                 }), encoding="utf-8")
             (root / "ClashRoyale_detection.yaml").write_text(
-                "nc: 2\nnames:\n  0: giant\n  1: bomber\n",
+                "nc: 3\nnames:\n  0: giant\n  1: bomber\n  2: balloon\n",
                 encoding="utf-8")
             script = Path(__file__).with_name("audit_clash_royale_dataset.py")
             result = subprocess.run(
@@ -97,7 +97,7 @@ class DatasetAuditTests(unittest.TestCase):
             report = json.loads(result.stdout)
             support = {item["name"]: item["groups"]
                        for item in report["class_group_support"]}
-            self.assertEqual(support, {"giant": 2, "bomber": 2})
+            self.assertEqual(support, {"giant": 2, "bomber": 2, "balloon": 0})
             self.assertEqual(len(report["group_class_frequency"]), 2)
     def test_class_names_reads_yaml_names(self):
         with tempfile.TemporaryDirectory() as directory:
