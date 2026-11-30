@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.view.Gravity
 import android.view.ViewGroup
@@ -26,13 +28,36 @@ class MainActivity : Activity() {
     private lateinit var captureButton: Button
     private lateinit var captureStatus: TextView
     private var captureReceiverRegistered = false
+    @Volatile private var latestGameplayFrame: Bitmap? = null
+    @Volatile private var captureActive = false
+    private val frameExecutor = Executors.newSingleThreadExecutor()
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_STATUS) return
             val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
             val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
+            captureActive = state == "running"
             captureStatus.text = if (state == "running") "دریافت فریم فعال است؛ تشخیص نیروها هنوز فعال نیست · فریم: $frames" else state
+            captureButton.text = if (captureActive) "توقف دریافت زنده از صفحه بازی" else "شروع دریافت زنده از صفحه بازی"
+        }
+    }
+
+    private val gameplayFrameReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ScreenCaptureService.ACTION_FRAME) return
+            val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
+            frameExecutor.execute {
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
+                val previous = latestGameplayFrame
+                latestGameplayFrame = decoded
+                previous?.recycle()
+                runOnUiThread {
+                    if (captureActive) {
+                        captureStatus.text = "فریم تصویری آماده تحلیل است · " + decoded.width + "×" + decoded.height + " · تشخیص نیروها هنوز فعال نیست"
+                    }
+                }
+            }
         }
     }
 
@@ -152,8 +177,9 @@ class MainActivity : Activity() {
         addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
 
         captureButton.setOnClickListener {
-            if (captureStatus.text.toString().contains("برقرار است")) {
+            if (captureActive) {
                 startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
+                captureActive = false
                 captureButton.text = "شروع دریافت زنده از صفحه بازی"
                 captureStatus.text = "دریافت تصویر متوقف شد"
             } else {
@@ -168,6 +194,13 @@ class MainActivity : Activity() {
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(captureStatusReceiver, captureFilter)
+        }
+        val frameFilter = IntentFilter(ScreenCaptureService.ACTION_FRAME)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(gameplayFrameReceiver, frameFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(gameplayFrameReceiver, frameFilter)
         }
         captureReceiverRegistered = true
 
@@ -477,7 +510,11 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (captureReceiverRegistered) {
             try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
+            try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
+        frameExecutor.shutdownNow()
+        latestGameplayFrame?.recycle()
+        latestGameplayFrame = null
         executor.execute {
             try {
                 conversation?.close()
