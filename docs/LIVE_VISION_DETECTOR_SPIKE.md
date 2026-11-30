@@ -257,3 +257,28 @@ Sources:
 - https://huggingface.co/SudhishNeel/clash-royale-detector
 - https://huggingface.co/datasets/SudhishNeel/clash-royale-detection
 - https://huggingface.co/datasets/SudhishNeel/clash-royale-detection/blob/main/SPEC.md
+
+
+
+## Additional candidate: LCodingX/ClashVision (reviewed 2026-12-01)
+
+Repository: https://github.com/LCodingX/ClashVision
+
+Potential value:
+- More recent engineering work than several older public examples, with separate live-frame auto-labelling, synthetic troop/spell generation, patch extraction, and validation datasets.
+- README includes qualitative held-out examples for troops and non-troops (spells, clocks, evolution symbols).
+- The author explicitly notes troop detectors generalize worse than spell detectors; troop recognition is split across four YOLO models (small, medium, large, building) running in parallel. This is a warning for our single-device latency and memory budget, not evidence of an efficient Android model.
+- The TODO list confirms spawn-in animation classification and elixir counting are not yet solved in that project.
+
+Blocking issues:
+- GitHub repository metadata reports no declared license; do not copy source, sprites, datasets, or weights into RoyaleAI or ship derivative assets without permission.
+- The README credits portions of its segment library, arena backgrounds, and enemy sprites to the wty-yy Clash Royale Detection Dataset, so underlying game-asset rights remain unresolved independently of the repository's own licensing.
+- The public README does not provide a downloadable, documented Android/LiteRT detector artifact, tensor I/O contract, measured per-class metrics, or mobile latency/thermal results.
+- Qualitative screenshots are not a substitute for held-out per-class precision/recall, especially for this user's deck and opposing threats.
+
+Decision:
+Keep as a research lead for pipeline ideas and possible author contact, not as a source of assets or a ready-to-integrate model. Do not add any code or model dependency based solely on this repository.
+
+Sources:
+- https://github.com/LCodingX/ClashVision
+- https://api.github.com/repos/LCodingX/ClashVision
