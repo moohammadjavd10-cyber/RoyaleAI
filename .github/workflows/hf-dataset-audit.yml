@@ -30,26 +30,36 @@ jobs:
             "notes": [
               "Counts are dataset coverage only, not detector accuracy.",
               "Synthetic arena frames and graded crops are separate configurations.",
-              "This audit does not copy data or model files into the Android app."
+              "This audit does not copy data or model files into the Android app.",
+              "Dataset card declares license 'other'; legal reuse must be clarified before bundling."
             ]
           }
           for config in ("crops", "synthetic_arena"):
             try:
               ds = load_dataset("SudhishNeel/clash-royale-detection", config, split="train", streaming=True)
               counts = Counter()
-              feature = str(ds.features)
+              features = ds.features
               total = 0
+              def class_name(value, feature):
+                try:
+                  return feature.int2str(int(value))
+                except Exception:
+                  return str(value)
               for row in ds:
                 total += 1
-                label = row.get("label")
-                if isinstance(label, dict):
-                  label = label.get("name", str(label))
-                if label is not None:
-                  counts[str(label)] += 1
+                if "label" in row:
+                  label_feature = features.get("label")
+                  counts[class_name(row["label"], label_feature)] += 1
+                objects = row.get("objects")
+                if isinstance(objects, dict) and "category" in objects:
+                  object_feature = features.get("objects")
+                  category_feature = getattr(getattr(object_feature, "feature", None), "get", lambda *_: None)("category")
+                  for category in objects["category"]:
+                    counts[class_name(category, category_feature)] += 1
               report["configs"][config] = {
                 "rows": total,
                 "classes": dict(sorted(counts.items())),
-                "features": feature[:5000]
+                "features": str(features)[:5000]
               }
             except Exception as e:
               report["configs"][config] = {"error": repr(e)}
@@ -60,7 +70,7 @@ jobs:
               matches = {k:v for k,v in counts.items() if target in k.lower()}
               print(f"  {target}: {matches}")
           pathlib.Path("dataset-audit.json").write_text(json.dumps(report, indent=2))
-          PY
+          PYY
       - uses: actions/upload-artifact@v4
         with:
           name: hf-clash-royale-dataset-audit
