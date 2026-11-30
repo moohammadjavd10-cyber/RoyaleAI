@@ -66,7 +66,7 @@ class ScreenCaptureService : Service() {
             createNotificationChannel()
             val notification = Notification.Builder(this, CHANNEL_ID)
                 .setContentTitle("RoyaleAI · دریافت صفحه")
-                .setContentText("تصویر بازی فقط روی همین دستگاه پردازش می‌شود")
+                .setContentText("دریافت صفحه فعال است؛ تشخیص کارت‌ها هنوز فعال نیست")
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setOngoing(true)
                 .build()
