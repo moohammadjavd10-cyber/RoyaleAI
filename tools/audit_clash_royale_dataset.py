@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -92,8 +93,8 @@ def validate_labelme_shapes(shapes: list[Any], width: float, height: float) -> l
                 problems.append(f"shape {index} point {point_index}: expected [x, y]")
                 continue
             if any(isinstance(value, bool) or not isinstance(value, (int, float))
-                   for value in point):
-                problems.append(f"shape {index} point {point_index}: coordinates must be numeric")
+                   or not math.isfinite(value) for value in point):
+                problems.append(f"shape {index} point {point_index}: coordinates must be finite numbers")
                 continue
             x, y = point
             if not (0 <= x <= width and 0 <= y <= height):
@@ -256,6 +257,7 @@ def main() -> None:
                 if (isinstance(width, bool) or isinstance(height, bool)
                         or not isinstance(width, (int, float))
                         or not isinstance(height, (int, float))
+                        or not math.isfinite(width) or not math.isfinite(height)
                         or width <= 0 or height <= 0):
                     bad_json.append(relative.with_suffix(".json").as_posix() + ": invalid image dimensions")
                 else:
