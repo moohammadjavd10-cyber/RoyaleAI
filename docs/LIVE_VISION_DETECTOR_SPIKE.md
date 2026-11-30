@@ -91,6 +91,23 @@ The annotation notes describe arena-only crops and unit-level labels, including 
 
 Reference: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/README_en.md
 
+
+## Reproducible dataset audit tooling
+
+The experimental branch includes a standard-library-only audit command:
+
+```bash
+python tools/audit_clash_royale_dataset.py /path/to/images/part2 \
+  --train-manifest /path/to/train.txt \
+  --val-manifest /path/to/val.txt
+```
+
+It reports image/annotation coverage, malformed LabelMe and YOLO entries, invalid or padding class IDs, normalized-box bounds, image-level JSON/YOLO object-count differences, and (where every LabelMe label is recognized) per-image class-count differences. LabelMe state suffixes such as `giant0_attack` and `king-tower1_freeze` are normalized to their base class for comparison. Unknown LabelMe labels are surfaced separately rather than silently treated as matching.
+
+Manifest checks normalize common `images/part2/` and `part2/` prefixes, detect missing files and exact path overlap, and report source/episode groups shared between train and validation. The default grouping depth is two path components; verify this against the actual recording/episode layout before interpreting leakage results. Optional `--hash-images` detects byte-identical duplicate images at additional I/O cost.
+
+The audit is a data-integrity check, not a label-quality or model-accuracy benchmark. In particular, matching class counts do not prove bounding boxes are correct. The Python unit tests run in Android CI before the APK build, so a broken audit utility blocks release artifacts.
+
 ## Capture-pipeline preparation (PR change)
 
 The capture exporter now targets a maximum width of 640 px (previously 320 px) and JPEG quality 75 (previously 65), retaining the existing 500 ms export cadence. This is a preparatory capture-quality improvement only; it does not add inference and its CPU, memory, and broadcast cost still needs measurement on the target phone. The full-screen frame is retained for now; arena cropping should be implemented only after the actual game viewport geometry is measured.
