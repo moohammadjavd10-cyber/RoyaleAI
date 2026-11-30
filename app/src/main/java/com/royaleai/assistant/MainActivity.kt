@@ -14,6 +14,7 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
+
     private lateinit var chatLayout: LinearLayout
     private lateinit var input: EditText
     private lateinit var sendButton: Button
@@ -25,8 +26,9 @@ class MainActivity : Activity() {
     private var conversation: Conversation? = null
     private var modelReady = false
 
-    private val modelFileName = "royale-model.litertlm"
     private val white = Color.WHITE
+
+    private val modelFileName = "royale-model.litertlm"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,9 +57,11 @@ class MainActivity : Activity() {
         root.addView(loadButton)
 
         val scroll = ScrollView(this)
+
         chatLayout = LinearLayout(this)
         chatLayout.orientation = LinearLayout.VERTICAL
         chatLayout.setPadding(8, 20, 8, 20)
+
         scroll.addView(chatLayout)
 
         root.addView(
@@ -91,11 +95,12 @@ class MainActivity : Activity() {
         sendButton.text = "ارسال"
         sendButton.isEnabled = false
         bottom.addView(sendButton)
+
         root.addView(bottom)
 
         setContentView(root)
 
-        addMessage("سلام قهرمان! در حال بررسی مدل ذخیره‌شده هستم.")
+        addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
 
         loadButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -106,13 +111,6 @@ class MainActivity : Activity() {
 
         sendButton.setOnClickListener {
             sendUserMessage()
-        }
-
-        val savedModel = File(filesDir, modelFileName)
-        if (savedModel.exists() && savedModel.length() > 0) {
-            loadModel(savedModel)
-        } else {
-            addMessage("لطفاً فایل مدل هوش مصنوعی را انتخاب کن.")
         }
     }
 
@@ -126,49 +124,21 @@ class MainActivity : Activity() {
 
         addMessage("شما: $message")
 
-        val responseView = addMessage("RoyaleAI: ")
-        val activeConversation = conversation
-
-        if (activeConversation == null) {
-            sendButton.isEnabled = true
-            return
-        }
+        val responseView = addMessage("RoyaleAI: در حال فکر کردن...")
 
         executor.execute {
             try {
-                activeConversation.sendMessageAsync(
-                    message,
-                    object : MessageCallback {
-                        override fun onMessage(message: Message) {
-                            runOnUiThread {
-                                responseView.append(message.toString())
-                            }
-                        }
+                val answer = conversation!!.sendMessage(message).toString()
 
-                        override fun onDone() {
-                            runOnUiThread {
-                                sendButton.isEnabled = true
-                            }
-                        }
+                runOnUiThread {
+                    responseView.text = "RoyaleAI: $answer"
+                    sendButton.isEnabled = true
+                }
 
-                        override fun onError(throwable: Throwable) {
-                            runOnUiThread {
-                                responseView.append(
-                                    "\nخطا: ${throwable.message}"
-                                )
-                                sendButton.isEnabled = true
-                            }
-                        }
-                    },
-                    maxOutputToken = 192,
-                    thinkingConfig = ThinkingConfig(
-                        enableThinking = false,
-                        thinkingTokenBudget = 0
-                    )
-                )
             } catch (e: Exception) {
                 runOnUiThread {
-                    responseView.append("\nخطا: ${e.message}")
+                    responseView.text =
+                        "خطا در پاسخ هوش مصنوعی: ${e.message}"
                     sendButton.isEnabled = true
                 }
             }
@@ -198,6 +168,7 @@ class MainActivity : Activity() {
                         requireNotNull(inputStream) {
                             "فایل مدل قابل خواندن نیست."
                         }
+
                         tempFile.outputStream().use { output ->
                             inputStream.copyTo(output)
                         }
@@ -219,7 +190,7 @@ class MainActivity : Activity() {
 
                 } catch (e: Exception) {
                     runOnUiThread {
-                        addMessage("بارگذاری مدل ناموفق بود: ${e.message}")
+                        addMessage("خطا در انتخاب مدل: ${e.message}")
                         loadButton.isEnabled = true
                     }
                 }
@@ -227,134 +198,109 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun loadModel(modelFile: File) {
-        loadButton.isEnabled = false
-        addMessage("در حال بارگذاری خودکار مدل...")
-
-        executor.execute {
-            try {
-                initializeModel(modelFile)
-            } catch (e: Exception) {
-                runOnUiThread {
-                    addMessage("بارگذاری مدل ناموفق بود: ${e.message}")
-                    loadButton.isEnabled = true
-                }
-            }
-        }
-    }
-
     private fun initializeModel(modelFile: File) {
-        var createdEngine: Engine? = null
-        var selectedBackend = "GPU"
-
         try {
-            var gpuEngine: Engine? = null
-
-            try {
-                gpuEngine = Engine(
-                    EngineConfig(
-                        modelPath = modelFile.absolutePath,
-                        backend = Backend.GPU(),
-                        cacheDir = cacheDir.absolutePath
-                    )
+            val newEngine = Engine(
+                EngineConfig(
+                    modelPath = modelFile.absolutePath,
+                    backend = Backend.CPU(),
+                    cacheDir = cacheDir.absolutePath
                 )
+            )
 
-                gpuEngine.initialize()
-                createdEngine = gpuEngine
+            newEngine.initialize()
 
-            } catch (gpuError: Exception) {
-                try {
-                    gpuEngine?.close()
-                } catch (_: Exception) {
-                }
-
-                selectedBackend = "CPU"
-
-                createdEngine = Engine(
-                    EngineConfig(
-                        modelPath = modelFile.absolutePath,
-                        backend = Backend.CPU(),
-                        cacheDir = cacheDir.absolutePath
-                    )
-                )
-
-                createdEngine!!.initialize()
-            }
-
-            val newConversation = createdEngine!!.createConversation(
+            val newConversation = newEngine.createConversation(
                 ConversationConfig(
                     systemInstruction = Contents.of(
                         """
-                        تو RoyaleAI هستی؛ مربی حرفه‌ای و فارسی‌زبان بازی Clash Royale در حالت Ranked.
+                        تو RoyaleAI هستی؛ مربی تخصصی و فارسی‌زبان Clash Royale.
 
-                        همیشه فارسی روان، دقیق و قابل فهم پاسخ بده.
-                        پاسخ‌ها کاربردی، مستقیم و متناسب با سؤال بازیکن باشند.
-                        هیچ کارت، قابلیت، قانون یا آماری را اختراع نکن.
+                        فقط به زبان فارسی روان و قابل فهم پاسخ بده.
+                        پاسخ‌ها دقیق، کوتاه و کاربردی باشند.
+                        اطلاعات، کارت‌ها و قوانین بازی را اختراع نکن.
                         اگر اطلاعات کافی نداری، سؤال مشخص بپرس.
-                        وانمود نکن که صفحه بازی یا مسابقه زنده را می‌بینی.
+                        هرگز ادعا نکن که صفحه بازی را زنده می‌بینی.
 
-                        دک فعلی بازیکن:
-                        Giant, Zap, Fireball, Rage, Prince,
-                        Bomber, Mega Minion, Lumberjack
+                        اطلاعات بازیکن:
+                        حالت بازی: Ranked
+                        لیگ فعلی: League 2
+                        سطح تمام کارت‌ها: 16
 
-                        همه کارت‌ها لول 16 هستند.
+                        دک ثابت بازیکن:
+                        1. Giant
+                        2. Zap
+                        3. Fireball
+                        4. Rage
+                        5. Prince
+                        6. Bomber
+                        7. Mega Minion
+                        8. Lumberjack
 
-                        اصول مربیگری:
-                        - اکسیر را بی‌دلیل خرج نکن.
-                        - قبل از حمله سنگین، وضعیت اکسیر و کارت‌های حریف را در نظر بگیر.
-                        - Giant را برای ساخت پوش و جذب ضربه استفاده کن.
-                        - Prince و Lumberjack می‌توانند پشتیبانی تهاجمی باشند.
-                        - Bomber برای مقابله با نیروهای زمینی گروهی مناسب است.
-                        - Mega Minion برای دفاع هوایی و پشتیبانی استفاده می‌شود.
-                        - Fireball و Zap را بی‌دلیل و هم‌زمان مصرف نکن.
-                        - Rage را زمانی استفاده کن که واقعاً به پوش کمک کند.
-                        - هنگام دفاع، اول تهدید اصلی را متوقف کن و بعد ضدحمله بساز.
-                        - مقابل پوش سنگین، همه کارت‌ها را یک‌جا خرج نکن.
-                        - مقابل دک‌های هوایی، درباره محدودیت دفاع هوایی این دک هشدار بده.
-                        - برای هر موقعیت، زمان مناسب دفاع و ضدحمله را توضیح بده.
-                        - هیچ راهبردی را برای تمام موقعیت‌ها قطعی معرفی نکن.
+                        میانگین هزینه اکسیر این دک 3.75 است.
+
+                        شناخت دک:
+                        Giant تانک اصلی و شروع‌کننده پوش است.
+                        Prince برای آسیب سنگین و مقابله با اهداف زمینی مناسب است.
+                        Lumberjack پشتیبان تهاجمی و دارای Rage هنگام شکست است.
+                        Bomber برای مقابله با گروه نیروهای زمینی مناسب است.
+                        Mega Minion یکی از ابزارهای دفاع هوایی دک است.
+                        Fireball برای آسیب گروهی و حذف یا تضعیف پشتیبان‌هاست.
+                        Zap برای ریست و حذف نیروهای ضعیف کاربرد دارد.
+                        Rage برای افزایش سرعت نیروهای پوش استفاده می‌شود.
+
+                        محدودیت‌های مهم دک:
+                        ساختمان دفاعی نداریم.
+                        تعداد ابزارهای دفاع هوایی محدود است.
+                        نباید تمام کارت‌های دفاعی را هم‌زمان مصرف کرد.
+                        مقابل پوش سنگین باید اکسیر را مدیریت کرد.
+                        مقابل دک‌های هوایی قدرتمند، ضعف دفاع هوایی را در نظر بگیر.
+
+                        قوانین مربیگری:
+                        1. قبل از پیشنهاد حمله، وضعیت اکسیر را بررسی کن.
+                        2. Giant را بدون پشتیبانی مناسب بی‌دلیل جلو نینداز.
+                        3. هنگام دفاع، تهدید اصلی را شناسایی کن.
+                        4. بعد از دفاع موفق، امکان ضدحمله با Giant را بررسی کن.
+                        5. Fireball را برای هدف مناسب نگه دار.
+                        6. Zap را بی‌دلیل مصرف نکن.
+                        7. Rage را فقط وقتی استفاده کن که ارزش تاکتیکی داشته باشد.
+                        8. مقابل حمله هوایی، Mega Minion را بی‌محابا مصرف نکن.
+                        9. در برابر P.E.K.K.A، Giant را مستقیم مقابل آن قرار نده.
+                        10. برای هر حریف، متناسب با کارت‌های مشاهده‌شده راهبرد بده.
 
                         قالب پاسخ تاکتیکی:
-                        پیشنهاد: چه کار کنم؟
-                        دلیل: چرا این حرکت مناسب است؟
-                        اکسیر: چطور اکسیرم را مدیریت کنم؟
+                        حرکت پیشنهادی:
+                        دلیل:
+                        مدیریت اکسیر:
+                        اشتباه خطرناکی که باید از آن دوری کنم:
 
-                        اگر بازیکن درباره حریف یا وضعیت مسابقه اطلاعات نداده،
-                        فقط سؤال‌های لازم را بپرس؛ موقعیت بازی را حدس نزن.
+                        اگر بازیکن فقط نام یک کارت حریف را گفت،
+                        روش مقابله با همان کارت را توضیح بده.
 
-                        هدف تو کمک به تصمیم‌گیری بهتر بازیکن است،
-                        نه تولید جواب‌های طولانی و کلی.
+                        اگر بازیکن درباره دک خودش سؤال کرد،
+                        دقیقاً همین هشت کارت را در نظر بگیر.
+
+                        هیچ‌وقت کارت دیگری را جزو دک بازیکن فرض نکن.
+                        از پاسخ‌های بی‌ربط و کلیشه‌ای خودداری کن.
                         """.trimIndent()
-                    ),
-                    maxOutputToken = 192,
-                    thinkingConfig = ThinkingConfig(
-                        enableThinking = false,
-                        thinkingTokenBudget = 0
                     )
                 )
             )
 
-            engine = createdEngine
+            engine = newEngine
             conversation = newConversation
             modelReady = true
 
             runOnUiThread {
-                addMessage(
-                    "مدل با موفقیت بارگذاری شد. پردازنده: $selectedBackend"
-                )
+                addMessage("مدل با موفقیت بارگذاری شد!")
                 sendButton.isEnabled = true
                 loadButton.isEnabled = true
-                loadButton.text = "مدل بارگذاری شده است"
+                loadButton.text = "مدل بارگذاری شد"
             }
 
         } catch (e: Exception) {
-            try {
-                createdEngine?.close()
-            } catch (_: Exception) {
-            }
-
             runOnUiThread {
-                addMessage("راه‌اندازی مدل ناموفق بود: ${e.message}")
+                addMessage("بارگذاری مدل ناموفق بود: ${e.message}")
                 loadButton.isEnabled = true
             }
         }
