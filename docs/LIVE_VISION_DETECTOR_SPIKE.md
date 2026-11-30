@@ -133,3 +133,16 @@ References:
 - https://github.com/JanDalhuysen/clash_royale_ai/blob/main/generate_troop_data.py
 - https://github.com/JanDalhuysen/clash_royale_ai/blob/main/data.yaml
 - https://github.com/JanDalhuysen/clash_royale_ai/blob/main/runs/detect/train8/results.csv
+
+## Full-frame dataset audit (2026-11-30)
+
+A deeper inspection of the public `wty-yy/Clash-Royale-Detection-Dataset` tree found a more substantial source of manually annotated arena frames than the README's short summary suggests:
+- The `images/part2` tree contains 7,380 JPG frames, 6,966 matching LabelMe JSON annotations, and 6,966 matching YOLO TXT labels. The dataset's own split manifests list 5,551 training frames and 1,388 validation frames (6,939 total entries).
+- The detection YAML defines 201 indexed entries, of which 155 are non-padding names. All eight cards in the user's current deck appear in the class list: Giant, Zap, Fireball, Rage, Prince, Bomber, Mega Minion, and Lumberjack.
+- Important validation flaw: grouping manifest paths by match/episode directory gives 41 train groups and 35 validation groups, with 35 groups shared between both splits. In other words, the supplied train/validation split is not match-disjoint; nearby frames from the same gameplay recordings can occur in both sets. Its validation metrics would overstate generalization to unseen matches.
+- The frames are arena crops, not full device screenshots. The annotation notes describe videos sourced from YouTube and screen geometry from a 590x1280 video source. We must still validate transfer to the POCO X5's actual screen capture, including scaling, UI overlays, aspect ratio, newer game visuals, and different tower skins.
+- The dataset repository carries an MIT LICENSE, but this should not be interpreted as resolving copyright or redistribution rights for the underlying game footage and assets. Use it for feasibility research only until the provenance and permitted use of media are reviewed.
+
+This changes the recommendation: the dataset is a credible candidate for a controlled detector-training experiment, not a ready-to-ship model. Before training/evaluation, rebuild a strict match-disjoint train/validation/test split (preferably by source video and uploader), audit per-class instance counts and label quality for the user's eight cards plus common threats, and add a separate POCO X5 gameplay holdout. Do not report the existing random/frame-level validation as evidence of real-world accuracy.
+
+References: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/tree/master/images/part2 and https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Clash%20Royale%20dataset%20annotation.md
