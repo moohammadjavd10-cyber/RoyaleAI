@@ -1,3 +1,4 @@
+
 name: Build RoyaleAI APK
 
 on:
@@ -22,15 +23,31 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-  
-      
-
       - name: Build APK
         uses: gradle/gradle-build-action@v3
         with:
           gradle-version: '8.9'
           arguments: :app:assembleDebug
 
+      - name: Validate APK
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          echo "Checking: $APK"
+
+          unzip -t "$APK"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+
+          test -n "$APKSIGNER"
+          test -n "$AAPT"
+
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
