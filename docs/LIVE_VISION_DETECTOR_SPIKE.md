@@ -180,3 +180,15 @@ python tools/audit_clash_royale_dataset.py /path/to/Clash-Royale-Detection-Datas
 ```
 
 The tool deliberately recommends splitting by match/video group to avoid adjacent frames from the same match leaking across train and validation sets. It is an audit aid, not a substitute for manual label review or a held-out real-device evaluation.
+
+
+## Corrected manifest and split audit (2026-11-30)
+
+The raw Git tree and both split manifest files were parsed directly; this supersedes any earlier shorthand counts in this document:
+
+- Under `images/part2`: 7,380 JPGs, 6,966 LabelMe JSON files, and 6,972 TXT files. The train and validation manifests contain 5,551 and 1,388 entries respectively (6,939 total); manifest counts should not be conflated with raw file counts.
+- The class YAML has 201 IDs (0–200): 155 named non-padding classes (0–154) and 46 padding entries (155–200). All eight current deck cards are present: Giant (105), Zap (26), Fireball (69), Rage (33), Prince (112), Bomber (23), Mega Minion (48), and Lumberjack (96).
+- Grouping each manifest entry by its first two path components gives 41 train groups and 35 validation groups, with 35 group keys shared across both splits. There are no identical image paths repeated in both manifests, but the same source match/episode contributes different frames to both train and validation. This is still temporal/source leakage and makes the supplied validation split unsuitable as an unseen-match benchmark.
+- The repository README says source videos are from YouTube or self-recorded footage; the annotation notes describe arena-only crops and a 590x1280 source video format. The split manifests therefore need to be rebuilt by source recording, not by individual frame.
+
+This corrects the earlier audit wording: the exact image-path intersection is zero, but the source-group intersection is 35. A valid experiment must hold out entire source recordings (and ideally uploader/device), then separately test current POCO X5 captures. Per-class counts and label quality remain to be computed from the actual files, not inferred from the class map alone.
