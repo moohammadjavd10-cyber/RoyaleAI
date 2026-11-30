@@ -45,6 +45,18 @@ def valid_class_ids_from_names(names: dict[int, str]) -> set[int]:
     return {class_id for class_id, name in names.items() if not name.startswith("pad_")}
 
 
+def normalize_labelme_label(label: str, names: dict[int, str]) -> int | None:
+    """Map labels such as 'giant0_attack' to the base YOLO class ID."""
+    reverse = {name: class_id for class_id, name in names.items()
+               if not name.startswith("pad_")}
+    if label in reverse:
+        return reverse[label]
+    match = re.match(r"^(.+?)[01](?:_|$)", label)
+    if match:
+        return reverse.get(match.group(1))
+    return None
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -97,7 +109,7 @@ def read_manifest(path: Path, root: Path) -> tuple[set[str], list[str]]:
 
 
 def parse_yolo(path: Path, class_counts: Counter[int], errors: list[str],
-               valid_class_ids: set[int]) -> int:
+               valid_class_ids: set[int], image_class_counts: Counter[int] | None = None) -> int:
     parsed = 0
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -117,6 +129,8 @@ def parse_yolo(path: Path, class_counts: Counter[int], errors: list[str],
             if x - width / 2 < 0 or y - height / 2 < 0 or x + width / 2 > 1 or y + height / 2 > 1:
                 errors.append(f"{path}:{line_number}: box extends outside image bounds")
             class_counts[class_id] += 1
+            if image_class_counts is not None:
+                image_class_counts[class_id] += 1
             parsed += 1
         except (ValueError, IndexError) as exc:
             errors.append(f"{path}:{line_number}: invalid YOLO row ({exc})")
@@ -151,6 +165,8 @@ def main() -> None:
     missing_txt: list[str] = []
     bad_json: list[str] = []
     json_yolo_count_mismatches: list[str] = []
+    json_yolo_class_mismatches: list[str] = []
+    unknown_json_labels: list[str] = []
     parsed_rows = 0
     annotation_objects = 0
     split_groups: Counter[str] = Counter()
@@ -166,6 +182,7 @@ def main() -> None:
         split_groups[match_group(relative, args.group_depth)] += 1
 
         json_count = None
+        json_class_counts: Counter[int] = Counter()
         if json_path.is_file():
             try:
                 data: dict[str, Any] = json.loads(json_path.read_text(encoding="utf-8"))
@@ -174,6 +191,14 @@ def main() -> None:
                     raise ValueError("shapes is not a list")
                 json_count = len(shapes)
                 annotation_objects += json_count
+                for shape_index, shape in enumerate(shapes):
+                    label = str(shape.get("label", ""))
+                    class_id = normalize_labelme_label(label, names)
+                    if class_id is None:
+                        unknown_json_labels.append(
+                            f"{relative.as_posix()}: shape {shape_index}: unknown label {label!r}")
+                    else:
+                        json_class_counts[class_id] += 1
                 if not data.get("imageWidth") or not data.get("imageHeight"):
                     bad_json.append(relative.with_suffix(".json").as_posix() + ": missing image dimensions")
             except (json.JSONDecodeError, OSError, ValueError) as exc:
@@ -181,9 +206,14 @@ def main() -> None:
 
         if txt_path.is_file():
             before = parsed_rows
-            parsed_rows += parse_yolo(txt_path, class_counts, errors, valid_class_ids)
-            if json_count is not None and parsed_rows - before != json_count:
-                json_yolo_count_mismatches.append(relative.as_posix())
+            yolo_class_counts: Counter[int] = Counter()
+            parsed_rows += parse_yolo(
+                txt_path, class_counts, errors, valid_class_ids, yolo_class_counts)
+            if json_count is not None:
+                if parsed_rows - before != json_count:
+                    json_yolo_count_mismatches.append(relative.as_posix())
+                if not unknown_json_labels and json_class_counts != yolo_class_counts:
+                    json_yolo_class_mismatches.append(relative.as_posix())
 
         if args.hash_images:
             hash_groups.setdefault(sha256(image_path), []).append(relative.as_posix())
@@ -224,11 +254,11 @@ def main() -> None:
         "train_validation_audit": split_report,
         "missing_json_count": len(missing_json), "missing_txt_count": len(missing_txt),
         "bad_json_count": len(bad_json), "label_error_count": len(errors),
-        "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),
+        "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),\n        "json_yolo_class_mismatch_count": len(json_yolo_class_mismatches),\n        "unknown_json_label_count": len(unknown_json_labels),
         "examples": {
             "missing_json": missing_json[:20], "missing_txt": missing_txt[:20],
             "bad_json": bad_json[:20], "label_errors": errors[:30],
-            "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],
+            "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],\n            "json_yolo_class_mismatches": json_yolo_class_mismatches[:20],\n            "unknown_json_labels": unknown_json_labels[:30],
         },
         "exact_duplicate_groups": duplicate_hashes[:50],
         "notes": [
