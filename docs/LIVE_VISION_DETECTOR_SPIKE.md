@@ -325,3 +325,27 @@ Important audit limitation: the public page's rendered text does not expose the 
 No model quality or license clearance can be inferred from export-format availability. The next valid gate is obtaining the v2 data specification / class YAML and verifying source-group separation and underlying asset rights before model training.
 
 Source: https://universe.roboflow.com/clash-royale-swwaz/cr-ai/dataset/2
+
+
+
+## Stronger Roboflow hosted-model lead: clash-royale-bhjq1/2 (2026-12-01)
+
+Verified model page: https://universe.roboflow.com/clash-royale-data-collection/clash-royale-bhjq1
+
+Confirmed from the public model page:
+- Hosted model ID: `clash-royale-bhjq1/2`.
+- Model type: YOLOv11 Object Detection (Fast), checkpoint shown as COCOn; dataset version 2 lists 12,022 images.
+- Reported aggregate metrics: mAP@50 92.3%, precision 86.0%, recall 86.8%. These are provider-reported overall metrics, not independently reproduced and not target-device metrics.
+- Dataset page declares CC BY 4.0.
+- Visible class list includes all seven non-Zap cards in the user's deck: Giant, Fireball, Bomber, Lumberjack, Mega Minion, Prince, Rage. Zap was not present in the visible 124-class list excerpt and remains unverified; do not claim full deck coverage.
+- The model page explicitly demonstrates inference through `serverless.roboflow.com` with an API key. It does not expose a downloadable checkpoint or LiteRT export on the public page.
+
+Important distinction:
+This is a DIFFERENT Roboflow workspace/project from the previously audited `clash-royale-swwaz/cr-ai` (24,200-image dataset). Do not merge their counts or findings.
+
+Decision:
+This is currently the best *reported model-quality lead*, but it is cloud-served as documented and therefore fails RoyaleAI's offline requirement. Keep it as a benchmark/reference only. Potential offline route is to request/verify a downloadable licensed dataset export, train our own small detector, and evaluate it; the dataset's CC BY 4.0 declaration does not itself settle rights in Supercell game art or source footage. No cloud API key, network inference, weights, or dependency added to the app.
+
+Sources:
+- https://universe.roboflow.com/clash-royale-data-collection/clash-royale-bhjq1
+- https://universe.roboflow.com/clash-royale-data-collection/clash-royale-bhjq1/dataset/2
