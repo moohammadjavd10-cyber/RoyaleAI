@@ -211,3 +211,21 @@ The raw Git tree and both split manifest files were parsed directly; this supers
 - The repository README says source videos are from YouTube or self-recorded footage; the annotation notes describe arena-only crops and a 590x1280 source video format. The split manifests therefore need to be rebuilt by source recording, not by individual frame.
 
 This corrects the earlier audit wording: the exact image-path intersection is zero, but the source-group intersection is 35. A valid experiment must hold out entire source recordings (and ideally uploader/device), then separately test current POCO X5 captures. Per-class counts and label quality remain to be computed from the actual files, not inferred from the class map alone.
+
+
+
+## LiteRT runtime check (2026-12-01)
+
+The current official Android documentation lists LiteRT v2.4.0 (released 2026-11-23) with the `CompiledModel` API and minimum Android API 24. This is compatible with the project's minSdk 26 at the platform level; it does not establish that a particular detector model or its operators are compatible.
+
+Implementation guidance for this project:
+
+- Keep model compilation, input/output buffer allocation, and buffer reuse on a background worker; initialize once and reuse across frames. Do not compile a model per frame.
+- Keep CPU as the required baseline. GPU acceleration is an optional measured optimization, not an assumption about Adreno 619 compatibility or speed.
+- The standalone LiteRT Maven runtime is the safer candidate for a strict offline requirement because the runtime is packaged with the app. The Google Play services LiteRT option can reduce APK size, but depends on the device's Play services runtime being available and suitable; do not silently make it the only inference path.
+- Do not add either dependency until the detector artifact, tensor shapes/types, preprocessing, output decoding, supported operators, and license are verified together.
+
+References:
+- https://developers.google.com/edge/litert/android
+- https://developers.google.com/edge/litert/next/android_kotlin
+- https://developers.google.com/edge/litert/android/compiled_model_java
