@@ -61,7 +61,7 @@ class DatasetAuditTests(unittest.TestCase):
             except OSError:
                 self.skipTest("symlinks are unavailable on this platform")
             manifest = base / "train.txt"
-            manifest.write_text("escape.jpg\\n", encoding="utf-8")
+            manifest.write_text("escape.jpg\n", encoding="utf-8")
             entries, errors = read_manifest(manifest, root)
             self.assertEqual(entries, set())
             self.assertEqual(len(errors), 1)
