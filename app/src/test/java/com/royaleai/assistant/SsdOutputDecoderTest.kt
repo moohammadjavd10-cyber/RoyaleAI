@@ -58,6 +58,21 @@ class SsdOutputDecoderTest {
         assertEquals(7, result.single().classId)
     }
 
+
+    @Test fun rejectsFractionalReportedDetectionCount() {
+        try {
+            SsdOutputDecoder.decode(
+                boxesYxyx = floatArrayOf(0.1f, 0.1f, 0.4f, 0.4f),
+                classIds = floatArrayOf(1f),
+                scores = floatArrayOf(0.9f),
+                reportedCount = 0.5f
+            )
+            assertTrue("Expected fractional detection count to be rejected", false)
+        } catch (_: IllegalArgumentException) {
+            // Expected.
+        }
+    }
+
     @Test fun rejectsMalformedBoxTensor() {
         try {
             SsdOutputDecoder.decode(floatArrayOf(0f, 1f, 2f), floatArrayOf(1f), floatArrayOf(1f), 1f)
