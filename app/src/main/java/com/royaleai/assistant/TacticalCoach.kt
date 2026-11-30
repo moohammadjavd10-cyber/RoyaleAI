@@ -23,7 +23,7 @@ object TacticalCoach {
         val lowElixir = has(q, "اکسیر کم", "اکسیرم کمه", "کم اکسیر", "low elixir")
         val counterPush = has(q, "ضدحمله", "ضد حمله", "کانتر پوش", "counterpush", "counter push")
 
-        val badHand = has(q, "دست کارتم بد", "دستم بده", "دست کارت بده", "کارتای دستم", "کارت های دستم", "کارت مناسب ندارم", "هیچ کارت خوبی ندارم", "دست بد", "کارت بد اومده", "starting hand", "bad hand", "bad starting hand", "bad card rotation", "card cycle")
+        val badHand = has(q, "دست کارتم بد", "دسته کارتم بد", "دسته‌کارتم بد", "دسته کارت بد", "دسته کارتم خوب نیست", "اگه دسته کارتم", "اگر دسته کارتم", "دستم بده", "دست کارت بده", "دست بد", "دستم بد اومد", "کارتای دستم", "کارت های دستم", "کارت مناسب ندارم", "هیچ کارت خوبی ندارم", "کارتام خوب نیستن", "کارت بد اومده", "starting hand", "bad hand", "bad starting hand", "bad card rotation", "card cycle")
 
         if (badHand) {
             return """اگر دست کارتت بد است، بی‌گدار کارت گران خرج نکن:
