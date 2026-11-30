@@ -34,6 +34,9 @@ class DatasetAuditTests(unittest.TestCase):
                 manifest_path("../outside.jpg", root)
             with self.assertRaises(ValueError):
                 manifest_path("images/part2/../../outside.jpg", root)
+            external_with_part2 = Path(directory) / "untrusted" / "part2" / "outside.jpg"
+            with self.assertRaises(ValueError):
+                manifest_path(str(external_with_part2), root)
 
     def test_manifest_detects_missing_and_returns_paths(self):
         with tempfile.TemporaryDirectory() as directory:
