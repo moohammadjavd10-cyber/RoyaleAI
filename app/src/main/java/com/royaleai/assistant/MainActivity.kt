@@ -73,14 +73,22 @@ class MainActivity : Activity() {
                         val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
                         val width = decoded.width
                         val height = decoded.height
-                        synchronized(gameplayFrameLock) {
-                            val previous = latestGameplayFrame
-                            latestGameplayFrame = decoded
-                            previous?.recycle()
+                        val frameAccepted = synchronized(gameplayFrameLock) {
+                            if (frameDecodeStopped.get()) {
+                                decoded.recycle()
+                                false
+                            } else {
+                                val previous = latestGameplayFrame
+                                latestGameplayFrame = decoded
+                                previous?.recycle()
+                                true
+                            }
                         }
+                        if (!frameAccepted) continue
+
                         // Capture dimensions before posting: the bitmap may be replaced and recycled first.
                         runOnUiThread {
-                            if (captureActive && !isFinishing) {
+                            if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
                                 captureStatus.text = "فریم تصویری آماده تحلیل است · ${width}×${height} · تشخیص نیروها هنوز فعال نیست"
                             }
                         }
