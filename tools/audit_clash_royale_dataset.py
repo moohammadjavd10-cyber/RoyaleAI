@@ -321,7 +321,7 @@ def main() -> None:
                 "groups": sum(1 for counts in group_class_counts.values()
                               if counts[class_id] > 0),
             }
-            for class_id in sorted(class_counts)
+            for class_id in sorted(valid_class_ids)
         ],
         "group_class_frequency": {
             group: [
