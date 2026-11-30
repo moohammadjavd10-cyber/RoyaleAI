@@ -3,7 +3,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names)
+from audit_clash_royale_dataset import (match_group, manifest_path, parse_yolo, read_class_names, read_manifest, valid_class_ids_from_names, normalize_labelme_label)
 
 
 class DatasetAuditTests(unittest.TestCase):
@@ -48,6 +48,12 @@ class DatasetAuditTests(unittest.TestCase):
             (root / "ClashRoyale_detection.yaml").write_text(
                 "nc: 2\nnames:\n  0: Giant\n  1: Bomber\n", encoding="utf-8")
             self.assertEqual(read_class_names(root), {0: "Giant", 1: "Bomber"})
+
+    def test_labelme_state_suffix_maps_to_base_class(self):
+        names = {0: "king-tower", 1: "giant", 2: "pad_0"}
+        self.assertEqual(normalize_labelme_label("king-tower1_freeze", names), 0)
+        self.assertEqual(normalize_labelme_label("giant0_attack", names), 1)
+        self.assertEqual(normalize_labelme_label("unknown0", names), None)
 
     def test_padding_names_are_not_valid_detection_classes(self):
         self.assertEqual(valid_class_ids_from_names({0: "giant", 1: "pad_0", 2: "bomber"}), {0, 2})
