@@ -282,3 +282,35 @@ Keep as a research lead for pipeline ideas and possible author contact, not as a
 Sources:
 - https://github.com/LCodingX/ClashVision
 - https://api.github.com/repos/LCodingX/ClashVision
+
+
+
+## Roboflow dataset candidates (triage, 2026-12-01)
+
+### CR AI Computer Vision Model (Clash Royale, Roboflow Universe)
+- Public page declares CC BY 4.0 and exposes YOLOv8/YOLOv11 exports.
+- Version 1 contains 12,200 images (10,800 train / 950 validation / 450 test), resized by stretch to 640x640; version 2 lists 24,200 images.
+- This is the strongest volume/licensing lead found in this pass.
+- Not yet integration-ready: public overview does not expose a trustworthy class inventory or per-class counts in the reviewed page; no downloadable trained checkpoint, model-card metrics, or held-out per-class precision/recall confirmed. Dataset license does not itself settle rights to underlying Clash Royale artwork/game footage. Need inspect class YAML and source/episode grouping before training.
+
+### Jacob / Clash Royale Data Set v13 (Roboflow Universe)
+- Public page declares CC BY 4.0, offers YOLO exports, and lists 1,898 images (1,663 train / 165 validation / 70 test).
+- Small held-out test set; stretch-resized to 640x640. No model metrics or checkpoint verified.
+- Lower priority than CR AI due to smaller image count.
+
+### Nathan Yan / Clash Royale Detection v8 (Roboflow Universe)
+- Public page declares CC BY 4.0 and exposes YOLO exports, but the inspected v1 page has only 84 images (79 train / 3 validation / 2 test); later versions list 3,535 images.
+- Too little information on per-class coverage and test split provenance to recommend. Do not rely on the v1 page's split for model claims.
+
+### Qualcomm YOLOv8-N reference
+- Qualcomm's public YOLOv8 model card gives a small 3.18M-parameter baseline and performance data on Qualcomm devices, but it is AGPL-3.0 and is a generic detector, not Clash Royale-trained.
+- The listed fast results are on newer Snapdragon/Dragonwing devices, not Snapdragon 695 / Adreno 619; do not infer POCO X5 performance. This is a possible architecture/export reference only, not a model to embed as-is.
+
+Decision:
+Prioritize a read-only audit of CR AI v2 class names, annotation quality, duplicate/source leakage and rights provenance before any training. Do not download model weights or add runtime dependencies yet. If class coverage is useful, train a small, user-deck/threat-focused model only after the license and underlying asset rights are resolved, then export/benchmark LiteRT CPU on the target device.
+
+Sources:
+- https://universe.roboflow.com/clash-royale-swwaz/cr-ai/dataset/1
+- https://universe.roboflow.com/clash-royale-kmrln/clash-royale-data-set-cpcz0/dataset/13
+- https://universe.roboflow.com/nathan-yan/clash-royale-detection-cysig/dataset/1
+- https://huggingface.co/qualcomm/YOLOv8-Detection
