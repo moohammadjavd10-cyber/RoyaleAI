@@ -111,6 +111,17 @@ class MainActivity : Activity() {
         sendButton.setOnClickListener {
             sendUserMessage()
         }
+
+        // Reuse the model already copied into the app's private storage.
+        val savedModel = File(filesDir, modelFileName)
+        if (savedModel.isFile && savedModel.length() > 0L) {
+            loadButton.isEnabled = false
+            loadButton.text = "در حال بارگذاری مدل ذخیره‌شده..."
+            addMessage("مدل ذخیره‌شده پیدا شد؛ بارگذاری خودکار...")
+            executor.execute {
+                initializeModel(savedModel)
+            }
+        }
     }
 
     private fun sendUserMessage() {
@@ -199,15 +210,24 @@ class MainActivity : Activity() {
 
     private fun initializeModel(modelFile: File) {
         try {
-            val newEngine = Engine(
-                EngineConfig(
-                    modelPath = modelFile.absolutePath,
-                    backend = Backend.CPU(),
-                    cacheDir = cacheDir.absolutePath
-                )
-            )
-
-            newEngine.initialize()
+            // Try GPU acceleration first; fall back to CPU if GPU is unavailable.
+            val newEngine = try {
+                Engine(
+                    EngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = Backend.GPU(),
+                        cacheDir = cacheDir.absolutePath
+                    )
+                ).also { it.initialize() }
+            } catch (_: Exception) {
+                Engine(
+                    EngineConfig(
+                        modelPath = modelFile.absolutePath,
+                        backend = Backend.CPU(),
+                        cacheDir = cacheDir.absolutePath
+                    )
+                ).also { it.initialize() }
+            }
 
             val newConversation = newEngine.createConversation(
                 ConversationConfig(
