@@ -4,6 +4,39 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ArenaCropGeometryTest {
+    @Test fun mapsUsingExactRoundedPixelCrop() {
+        val crop = ArenaCropGeometry.toPixelRect(
+            NormalizedArenaRect(0.101f, 0.201f, 0.899f, 0.799f),
+            101,
+            99
+        )
+        val mapped = ArenaCropGeometry.toFrameBox(
+            NormalizedBox(0f, 0f, 1f, 1f),
+            crop,
+            101,
+            99
+        )
+        assertEquals(crop.left / 101f, mapped.left, 0.000001f)
+        assertEquals(crop.top / 99f, mapped.top, 0.000001f)
+        assertEquals(crop.right / 101f, mapped.right, 0.000001f)
+        assertEquals(crop.bottom / 99f, mapped.bottom, 0.000001f)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsPixelCropOutsideFrameWhenMapping() {
+        ArenaCropGeometry.toFrameBox(
+            NormalizedBox(0f, 0f, 1f, 1f),
+            PixelCropRect(0, 0, 101, 100),
+            100,
+            100
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidPixelCrop() {
+        PixelCropRect(10, 10, 10, 20)
+    }
+
     @Test fun convertsNormalizedBoundsToPixelCropUsingExclusiveEdges() {
         val crop = ArenaCropGeometry.toPixelRect(
             NormalizedArenaRect(0.1f, 0.2f, 0.9f, 0.8f),
