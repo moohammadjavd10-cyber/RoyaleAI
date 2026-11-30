@@ -116,6 +116,22 @@ class DatasetAuditTests(unittest.TestCase):
         self.assertEqual(normalize_labelme_label("text", names), 4)
         self.assertEqual(normalize_labelme_label("unknown0", names), None)
 
+    def test_upstream_frame_labelme_classes_match_yolo_class_counts(self):
+        # Class IDs and labels are taken from upstream frame
+        # OYASSU_20210528_episodes/1/00000.
+        names = {0: "king-tower", 1: "queen-tower",
+                 5: "tower-bar", 11: "text"}
+        labels = [
+            "tower-bar1", "tower-bar1", "text",
+            "king-tower1_freeze", "queen-tower1", "queen-tower1",
+            "queen-tower0", "queen-tower0", "king-tower0_freeze",
+        ]
+        shapes = [{"label": label} for label in labels]
+        json_counts, unknown = labelme_class_counts(shapes, names)
+        yolo_counts = Counter({0: 2, 1: 4, 5: 2, 11: 1})
+        self.assertEqual(unknown, [])
+        self.assertEqual(json_counts, yolo_counts)
+
     def test_labelme_class_counts_reports_unknown_and_malformed_shapes(self):
         names = {0: "giant", 1: "bomber"}
         counts, unknown = labelme_class_counts(
