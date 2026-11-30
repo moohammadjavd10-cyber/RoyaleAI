@@ -1,0 +1,99 @@
+name: Validate KataCR dual YOLOv8 detector
+
+on:
+  push:
+    branches:
+      - detector-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          python -m pip install gdown ultralytics tensorflow-cpu opencv-python-headless
+      - name: Download official KataCR weights and test footage
+        run: |
+          mkdir -p katacr-test/frames katacr-test/output
+          gdown --fuzzy "https://drive.google.com/file/d/1DMD-EYXa1qn8lN4JjPQ7UIuOMwaqS5w_/view" -O katacr-test/detector1.pt
+          gdown --fuzzy "https://drive.google.com/file/d/1yEq-6liLhs_pUfipJM1E-tMj6l4FSbxD/view" -O katacr-test/detector2.pt
+          curl -fL --retry 3 https://raw.githubusercontent.com/rohin19/ERA/main/assets/hugovsron.mp4 -o katacr-test/gameplay.mp4
+          test "$(stat -c%s katacr-test/detector1.pt)" -gt 10000000
+          test "$(stat -c%s katacr-test/detector2.pt)" -gt 10000000
+          test "$(stat -c%s katacr-test/gameplay.mp4)" -gt 1000000
+      - name: Inspect class maps and export both models to float32 TFLite
+        run: |
+          python - <<'PY'
+          from ultralytics import YOLO
+          import json
+          from pathlib import Path
+          report = {}
+          for n in (1, 2):
+              model = YOLO(f"katacr-test/detector{n}.pt")
+              names = model.names
+              report[str(n)] = {"class_count": len(names), "classes": names}
+              print(f"DETECTOR{n}_CLASS_COUNT={len(names)}")
+              model.export(format="tflite", imgsz=896, int8=False)
+              matches = list(Path(".").glob(f"**/detector{n}_float32.tflite"))
+              if not matches:
+                  matches = [p for p in Path(".").glob("**/*.tflite") if f"detector{n}" in str(p)]
+              assert matches, f"No TFLite export found for detector {n}"
+              target = Path(f"katacr-test/output/detector{n}.tflite")
+              target.write_bytes(matches[0].read_bytes())
+          Path("katacr-test/output/class_maps.json").write_text(json.dumps(report, indent=2))
+          PY
+      - name: Extract gameplay frames
+        run: |
+          ffmpeg -hide_banner -loglevel error -i katacr-test/gameplay.mp4 -vf "fps=1/2,scale=1280:-1" -frames:v 90 katacr-test/frames/frame_%03d.jpg
+          test "$(find katacr-test/frames -name '*.jpg' | wc -l)" -ge 5
+      - name: Run both TFLite detectors on real gameplay frames
+        run: |
+          python - <<'PY'
+          from ultralytics import YOLO
+          from pathlib import Path
+          from collections import Counter
+          import json
+          frames = sorted(Path("katacr-test/frames").glob("*.jpg"))
+          all_reports = {}
+          for n in (1, 2):
+              model = YOLO(f"katacr-test/output/detector{n}.tflite", task="detect")
+              for conf in (0.25, 0.09, 0.05):
+                  counts, per_frame = Counter(), []
+                  results = model.predict(source=[str(p) for p in frames], imgsz=896, conf=conf, device="cpu", verbose=False)
+                  for p, result in zip(frames, results):
+                      found = []
+                      if result.boxes is not None:
+                          for box in result.boxes:
+                              name = result.names[int(box.cls.item())]
+                              score = float(box.conf.item())
+                              counts[name] += 1
+                              found.append({"class": name, "confidence": round(score, 4)})
+                      per_frame.append({"frame": p.name, "detections": found})
+                  all_reports[f"detector{n}_conf{conf}"] = {
+                      "frames_tested": len(frames),
+                      "frames_with_detections": sum(bool(x["detections"]) for x in per_frame),
+                      "total_detections": sum(counts.values()),
+                      "classes": dict(counts),
+                      "per_frame": per_frame
+                  }
+                  print(f"detector{n} conf={conf}: frames={len(frames)} hits={all_reports[f'detector{n}_conf{conf}']['frames_with_detections']} detections={sum(counts.values())} classes={dict(counts)}")
+          Path("katacr-test/output/inference_report.json").write_text(json.dumps(all_reports, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: katacr-dual-yolov8-validation
+          path: katacr-test/output/
+          if-no-files-found: error
+          retention-days: 14
