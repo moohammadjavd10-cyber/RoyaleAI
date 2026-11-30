@@ -32,7 +32,7 @@ The next safe milestone is a reproducible offline detector prototype with a docu
   - https://github.com/wty-yy/Clash-Royale-Detection-Dataset
   - https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/README_en.md
 
-### 3. Roboflow Ne jc Zavodnik / Clash Royale troop detection
+### 3. Roboflow Nejc Zavodnik / Clash Royale troop detection
 
 - Public page describes an object-detection dataset with CC BY 4.0 metadata and 2,193 images in version 13 (640x640 stretch).
 - The dataset is small relative to the number of game situations and its stretch resize can distort the arena geometry. Inspect the actual class distribution, image provenance, annotations, and attribution requirements before considering it for training.
