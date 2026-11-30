@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install dataset reader
-        run: python -m pip install --upgrade datasets huggingface_hub
+        run: python -m pip install --upgrade datasets huggingface_hub pillow
       - name: Audit class coverage and metadata
         run: |
           python - <<'PY'
@@ -70,7 +70,7 @@ jobs:
               matches = {k:v for k,v in counts.items() if target in k.lower()}
               print(f"  {target}: {matches}")
           pathlib.Path("dataset-audit.json").write_text(json.dumps(report, indent=2))
-          PYY
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: hf-clash-royale-dataset-audit
