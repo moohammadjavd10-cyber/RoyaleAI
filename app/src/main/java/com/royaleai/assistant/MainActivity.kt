@@ -20,7 +20,6 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : Activity() {
 
@@ -35,7 +34,7 @@ class MainActivity : Activity() {
     private var latestGameplayFrame: Bitmap? = null
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
-    private val pendingFrameJpeg = AtomicReference<ByteArray?>(null)
+    private val pendingFrameJpeg = LatestFrameMailbox<ByteArray>()
     private val frameDecodeScheduled = AtomicBoolean(false)
     private val frameDecodeStopped = AtomicBoolean(false)
 
@@ -55,7 +54,7 @@ class MainActivity : Activity() {
             if (intent?.action != ScreenCaptureService.ACTION_FRAME) return
             val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
             // Keep only the newest compressed frame; never queue stale frames behind slow decoding.
-            pendingFrameJpeg.set(bytes)
+            pendingFrameJpeg.offer(bytes)
             scheduleLatestFrameDecode()
 
         }
@@ -69,7 +68,7 @@ class MainActivity : Activity() {
             frameExecutor.execute {
                 try {
                     while (true) {
-                        val jpeg = pendingFrameJpeg.getAndSet(null) ?: break
+                        val jpeg = pendingFrameJpeg.takeLatest() ?: break
                         val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
                         val width = decoded.width
                         val height = decoded.height
@@ -96,7 +95,7 @@ class MainActivity : Activity() {
                 } finally {
                     frameDecodeScheduled.set(false)
                     // Close the race where a new frame arrived just as the worker was exiting.
-                    if (!frameDecodeStopped.get() && pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
+                    if (!frameDecodeStopped.get() && pendingFrameJpeg.hasPending()) scheduleLatestFrameDecode()
                 }
             }
         } catch (_: RejectedExecutionException) {
@@ -559,7 +558,7 @@ class MainActivity : Activity() {
             try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
         frameDecodeStopped.set(true)
-        pendingFrameJpeg.set(null)
+        pendingFrameJpeg.clear()
         frameExecutor.shutdownNow()
         synchronized(gameplayFrameLock) {
             latestGameplayFrame?.recycle()
