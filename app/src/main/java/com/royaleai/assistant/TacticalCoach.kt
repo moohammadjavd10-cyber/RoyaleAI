@@ -10,7 +10,7 @@ object TacticalCoach {
 
         val pekka = has(q, "pekka", "پکا", "پ.کا")
         val wizard = has(q, "wizard", "جادوگر")
-        val balloon = has(q, "balloon", "بالب", "بالون")
+        val balloon = has(q, "balloon", "بالب", "بالون", "بالن")
         val golem = has(q, "golem", "گولم")
         val giant = has(q, "giant", "جاینت")
         val lava = has(q, "lava hound", "lava", "لاوا")
@@ -21,7 +21,7 @@ object TacticalCoach {
         val swarm = has(q, "skeleton army", "اسکلت آرمی", "اسکلت‌آرمی", "گوبلین گنگ", "goblin gang", "minion horde", "مینیون هورد")
         val witch = has(q, "witch", "ویچ", "جادوگر شب", "night witch", "نایت ویچ")
         val electroDragon = has(q, "electro dragon", "الکترو دراگون")
-        val air = has(q, "lava", "لاوا", "اسکلت دراگون", "dragon", "هوایی", "بالون", "مینیون")
+        val air = has(q, "lava", "لاوا", "اسکلت دراگون", "dragon", "هوایی", "بالون", "بالن", "مینیون")
         val lowElixir = has(q, "اکسیر کم", "اکسیرم کمه", "کم اکسیر", "low elixir")
         val counterPush = has(q, "ضدحمله", "ضد حمله", "کانتر پوش", "counterpush", "counter push")
 
