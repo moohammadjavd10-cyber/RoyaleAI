@@ -36,7 +36,8 @@ class MainActivity : Activity() {
     private var latestGameplayFrame: Bitmap? = null
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
-    private val pendingFrameJpeg = LatestFrameMailbox<ByteArray>()
+    private val pendingFrameJpeg = LatestFrameMailbox<CapturedFramePacket>()
+    @Volatile private var latestFrameMetadata: CapturedFrameMetadata? = null
     private val frameDecodeScheduled = AtomicBoolean(false)
     private val frameDecodeStopped = AtomicBoolean(false)
 
@@ -55,8 +56,13 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_FRAME) return
             val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
-            // Keep only the newest compressed frame; never queue stale frames behind slow decoding.
-            pendingFrameJpeg.offer(bytes)
+            val width = intent.getIntExtra(ScreenCaptureService.EXTRA_FRAME_WIDTH, 0)
+            val height = intent.getIntExtra(ScreenCaptureService.EXTRA_FRAME_HEIGHT, 0)
+            val sequence = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAME_SEQUENCE, 0L)
+            val timestamp = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAME_TIMESTAMP_MS, 0L)
+            val metadata = runCatching { CapturedFrameMetadata(sequence, timestamp, width, height) }.getOrNull() ?: return
+            // Keep image bytes and their metadata together while dropping stale frames.
+            pendingFrameJpeg.offer(CapturedFramePacket(bytes, metadata))
             scheduleLatestFrameDecode()
 
         }
@@ -70,8 +76,8 @@ class MainActivity : Activity() {
             frameExecutor.execute {
                 try {
                     while (true) {
-                        val jpeg = pendingFrameJpeg.takeLatest() ?: break
-                        val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
+                        val packet = pendingFrameJpeg.takeLatest() ?: break
+                        val decoded = BitmapFactory.decodeByteArray(packet.jpeg, 0, packet.jpeg.size) ?: continue
                         val width = decoded.width
                         val height = decoded.height
                         val frameAccepted = synchronized(gameplayFrameLock) {
@@ -81,6 +87,7 @@ class MainActivity : Activity() {
                             } else {
                                 val previous = latestGameplayFrame
                                 latestGameplayFrame = decoded
+                                latestFrameMetadata = packet.metadata
                                 previous?.recycle()
                                 true
                             }
