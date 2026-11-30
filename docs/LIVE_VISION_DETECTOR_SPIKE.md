@@ -374,3 +374,21 @@ These findings do not change the integration decision: no third-party weights, n
 Sources:
 - https://universe.roboflow.com/dargox/clash-royale-kozno
 - https://universe.roboflow.com/clash-royale-rl/clash-royale-xy2jw-lvgzn-w7bhp-z4lhi
+
+## SudhishNeel/Hugging Face dataset review (2026-12-01)
+
+A substantially stronger research candidate was found at https://huggingface.co/datasets/SudhishNeel/clash-royale-detection:
+
+- The dataset card declares `license: other`; no usable redistribution grant is established by that metadata. Do not bundle this data or derived weights in RoyaleAI until the author clarifies the license and rights for the underlying game footage/assets.
+- The repository is listed as 17 GB. Its README reports 27,500 graded unit crops (18,995 hand-graded and 8,505 auto-filled), linked to 99 YouTube videos; it also reports 11,107 YOLO label files across six videos.
+- The `synthetic_arena` configuration contains 105,000 frames across batches, composed from real YouTube arena backgrounds and real unit cut-outs. It is synthetic composition, not 105,000 independent real gameplay frames.
+- The README reports 208 classes, including several cards in the user's deck (Giant, Prince, Lumberjack, Mega Minion, Bomber, Rage, Fireball); Zap is explicitly noted as having no examples because it is too quick to see reliably.
+- The README says the author's own phone games and Training Camp screenshots are not included. Therefore, a held-out evaluation on POCO X5 gameplay is still required.
+- The crops config and synthetic_arena config are documented as training splits; do not assume they provide a match-independent validation/test split. Split by source video/match before any training or evaluation.
+- The data schema exposes source/video_id/track_id/frame for crops and backdrop_video/image_id/object boxes for synthetic frames, which can support leakage-aware grouping and provenance audits.
+
+This is now the leading *research candidate* for a detector-training experiment because it combines many graded tracks with realistic arena composition. It is not approved for use until licensing is clarified, and it does not solve the need for real-device held-out evaluation or LiteRT export.
+
+References:
+- https://huggingface.co/datasets/SudhishNeel/clash-royale-detection
+- https://huggingface.co/datasets/SudhishNeel/clash-royale-detection/blob/main/README.md
