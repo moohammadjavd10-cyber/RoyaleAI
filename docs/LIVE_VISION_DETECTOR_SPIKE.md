@@ -1,0 +1,80 @@
+# Live vision detector spike
+
+## Current verified state
+
+- `ScreenCaptureService` exports a JPEG frame every 500 ms.
+- Exported frames are downscaled to a maximum width of 320 px and JPEG quality 65.
+- `MainActivity` decodes and retains the newest frame, but no detector consumes it.
+- The current APK therefore does **not** recognize troops, estimate elixir, or make decisions from the screen.
+
+## Deployment direction
+
+Keep the existing LiteRT-LM language model for Persian coaching. Add a separate, task-specific object detector and pass structured detections to the coach.
+
+Preferred Android runtime candidate: LiteRT `CompiledModel` API (CPU first, optional GPU). The current project has minSdk 26; current LiteRT Android docs list CompiledModel support from API 24. Do not add the dependency until a concrete converted model and its input/output contract are selected.
+
+Official references:
+- https://developers.google.com/edge/litert/android
+- https://developers.google.com/edge/litert/next/android_kotlin
+- https://developer.android.com/ai/custom
+
+## Dataset and model findings
+
+### Cryale
+
+Repository: https://github.com/2abet/Cryale
+
+- Repository source code declares MIT.
+- Its README describes two YOLOv8 detector weights distributed separately through Google Drive.
+- Its documented verification stack depends on Linux, CUDA, JAX/PyTorch/Paddle and mobile screen streaming.
+- The external weight files and upstream dataset have separate provenance; the repository MIT license must not be treated as proof that those weights or all source images can be redistributed.
+- Not an Android-ready drop-in. Use as a reference for screen-region handling and label taxonomy only until weight licensing and conversion are independently verified.
+
+### Clash-Royale-Detection-Dataset
+
+Repository: https://github.com/wty-yy/Clash-Royale-Detection-Dataset
+
+- GitHub repository metadata declares MIT.
+- The dataset is generated from Clash Royale assets/screens and is a candidate for training experiments, not proof of real-match generalization.
+- Before training, inspect its generation scripts, exact class map, image provenance and split strategy. Keep train/validation/test splits separated by source match or source asset to avoid leakage.
+- MIT on the repository does not automatically settle rights in the game assets contained in generated images.
+
+### Tiny proof-of-concept dataset
+
+The CROD labeling write-up describes only 150 labeled gameplay frames drawn from five videos on one device. That is useful as a label taxonomy reference, but too small and narrow to justify shipping a live detector.
+
+Reference: https://hackmd.io/@CROD/HkAAHSN68
+
+## Required pipeline
+
+1. Preserve a sufficiently detailed frame for vision. The existing 320 px-wide JPEG export is likely too destructive for small troop identification. Prefer cropping the arena from a higher-resolution capture before resizing to the model's input size.
+2. Use a single-worker, latest-frame-only inference queue. Drop stale frames rather than building latency.
+3. Give the detector exclusive ownership of its input bitmap/buffer; do not allow the capture receiver to recycle a frame while inference is reading it.
+4. Decode model output and apply confidence filtering plus class-aware NMS.
+5. Convert detections into structured facts: class, confidence, bounding box, lane, and normalized position relative to the arena.
+6. Feed only sufficiently confident facts to the Persian tactical coach. Unknown/low-confidence detections must be reported as unknown, never guessed.
+7. Keep screen processing local/offline.
+
+## Initial priority classes
+
+Start with a small high-value subset rather than claiming all-card coverage:
+- Balloon, Lava Hound, Baby Dragon, Minions / Minion Horde
+- Golem, Giant, P.E.K.K.A, Mega Knight
+- Sparky, Wizard, Witch / Night Witch
+- Hog Rider, Royal Giant, Electro Dragon
+
+The user's deck-specific cards (Giant, Zap, Fireball, Rage, Prince, Bomber, Mega Minion, Lumberjack) should be added to the evaluation set, even when they are not the first opponent threats.
+
+## Acceptance gates before an APK is called a live coach
+
+- Confirm model license and redistribution rights for both weights and training data.
+- Confirm conversion to a LiteRT-compatible model without unsupported operators.
+- Evaluate on held-out real gameplay clips, not synthetic-only images.
+- Report per-class precision/recall and confusion matrix; do not rely on mAP alone.
+- Initial target: at least 0.85 precision and 0.80 recall on the priority classes, then profile on the target POCO X5 (Snapdragon 695).
+- Measure end-to-end inference latency, dropped frames, memory and 10-minute thermal stability on device.
+- Only after those gates pass, connect detections to tactical recommendations and create a user-test APK.
+
+## Current decision
+
+No third-party weights have been copied into the Android app. No detector dependency or placeholder inference code has been added. The next engineering task is to inspect the MIT dataset generator and create a reproducible, legally cautious training/evaluation pipeline, then export one small detector to LiteRT and validate it on held-out match footage.
