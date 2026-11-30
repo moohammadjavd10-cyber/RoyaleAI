@@ -229,3 +229,31 @@ References:
 - https://developers.google.com/edge/litert/android
 - https://developers.google.com/edge/litert/next/android_kotlin
 - https://developers.google.com/edge/litert/android/compiled_model_java
+
+
+
+## New detector candidate review: SudhishNeel (2026-12-01)
+
+Reviewed the Hugging Face model card and dataset card for `SudhishNeel/clash-royale-detector` and `SudhishNeel/clash-royale-detection`.
+
+Positive evidence:
+- This is substantially stronger research evidence than the earlier small public projects: the card reports YOLOv8n v9 with 187 classes, trained for a 568x896 arena crop at imgsz 800.
+- The model card reports phone-frame mAP50 of 0.825 for v9 (v8: 0.839; v10 YOLOv8s: 0.792).
+- The dataset card reports 27,500 graded unit crops and 105,000 real-arena synthetic frames, plus trusted video labels and whole-match split guidance.
+- The user's current deck classes are represented in the published 187-class list: Giant, Zap, Fireball, Rage, Prince, Bomber, Mega Minion and Lumberjack require explicit class-list verification before integration.
+
+Blocking issues:
+- The model and dataset cards declare `license: other`, not a clear redistribution license. Do not download weights into the app, redistribute them, or train a shipped derivative until the author clarifies written permission and the rights for underlying game footage/assets.
+- The README explicitly says the available detectors cover 187 classes, while the 208-class list is a broader label vocabulary and a detector trained on all 208 is described as future work. Do not describe the released detector as a 208-class model.
+- The dataset spec describes 568x896 arena-only crops; our capture is a full-screen frame capped at 640 px wide. The crop transform and viewport calibration must be measured and tested on the POCO X5 before inference.
+- The dataset card says Zap and Zap Evolution have no examples because they are too fast to see; Fireball explosions are not labelled. This is a material gap for this user's deck and spell/event analysis.
+- Reported mAP50 is not per-class precision/recall on the target device. The model card does not provide an Android LiteRT export, tensor I/O contract, or Snapdragon 695 latency/thermal benchmark.
+- The second-stage DINOv2-S crop classifier is not a suitable default mobile dependency without a separate size, runtime, and performance assessment.
+
+Decision:
+Treat this as the leading research/evaluation candidate, not an integration-ready or redistributable model. Next gate is written license/asset permission plus access to a model artifact and export details; then test conversion and held-out POCO X5 clips. Keep the current app detector-free until these gates pass.
+
+Sources:
+- https://huggingface.co/SudhishNeel/clash-royale-detector
+- https://huggingface.co/datasets/SudhishNeel/clash-royale-detection
+- https://huggingface.co/datasets/SudhishNeel/clash-royale-detection/blob/main/SPEC.md
