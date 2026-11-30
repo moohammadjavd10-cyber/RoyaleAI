@@ -314,3 +314,14 @@ Sources:
 - https://universe.roboflow.com/clash-royale-kmrln/clash-royale-data-set-cpcz0/dataset/13
 - https://universe.roboflow.com/nathan-yan/clash-royale-detection-cysig/dataset/1
 - https://huggingface.co/qualcomm/YOLOv8-Detection
+
+
+
+### CR AI v2 public-page verification (2026-12-01)
+The version-specific page confirms v2 has 24,200 images split into 21,300 train / 1,950 validation / 950 test. The page also confirms Auto-Orient and stretch resize to 640x640, and offers YOLOv8 through YOLO26, COCO, TFRecord and other export formats.
+
+Important audit limitation: the public page's rendered text does not expose the v2 class names, per-class instance counts, annotation provenance, or match/source grouping. Therefore the earlier "promising dataset" status remains conditional. The 4% test split is only 950 images and cannot be assumed match-disjoint. Stretch-resizing portrait arena frames to square can distort geometry unless training and inference use exactly the same transform; prefer preserving aspect ratio with letterbox for our own training/evaluation pipeline if raw images permit.
+
+No model quality or license clearance can be inferred from export-format availability. The next valid gate is obtaining the v2 data specification / class YAML and verifying source-group separation and underlying asset rights before model training.
+
+Source: https://universe.roboflow.com/clash-royale-swwaz/cr-ai/dataset/2
