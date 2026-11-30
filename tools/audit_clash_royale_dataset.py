@@ -41,6 +41,10 @@ def read_class_names(root: Path) -> dict[int, str]:
     return names
 
 
+def valid_class_ids_from_names(names: dict[int, str]) -> set[int]:
+    return {class_id for class_id, name in names.items() if not name.startswith("pad_")}
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -137,7 +141,7 @@ def main() -> None:
 
     names = read_class_names(root)
     # Padding tokens are present in the model config but are not real detection classes.
-    valid_class_ids = {class_id for class_id, name in names.items() if not name.startswith("pad_")}
+    valid_class_ids = valid_class_ids_from_names(names)
     images = sorted(p for p in root.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
     json_files = list(root.rglob("*.json"))
     txt_files = list(root.rglob("*.txt"))
