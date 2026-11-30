@@ -1,0 +1,101 @@
+name: Test 119-class Clash Royale detector
+
+on:
+  push:
+    branches:
+      - detector-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-and-video-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install conversion and inference packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ultralytics tensorflow-cpu onnx2tf tf-keras sng4onnx onnx_graphsurgeon opencv-python-headless
+      - name: Download 119-class model and gameplay video
+        run: |
+          mkdir -p detector-119/frames detector-119/output
+          curl -fL --retry 3 https://raw.githubusercontent.com/JanDalhuysen/clash_royale_ai/main/runs/detect/train8/weights/best.pt -o detector-119/best.pt
+          curl -fL --retry 3 https://raw.githubusercontent.com/rohin19/ERA/main/assets/hugovsron.mp4 -o detector-119/gameplay.mp4
+          test "$(stat -c%s detector-119/best.pt)" -gt 1000000
+          test "$(stat -c%s detector-119/gameplay.mp4)" -gt 1000000
+      - name: Verify class count and export to float32 TFLite
+        run: |
+          python - <<'PY'
+          from ultralytics import YOLO
+          m = YOLO("detector-119/best.pt")
+          names = m.names
+          print("CLASS_COUNT", len(names))
+          print("CLASSES", names)
+          assert len(names) == 119, f"Expected 119 classes, got {len(names)}"
+          PY
+          yolo export model=detector-119/best.pt format=tflite imgsz=640 int8=False
+          TFLITE="$(find detector-119 -name '*.tflite' -type f | head -n 1)"
+          if [ -z "$TFLITE" ]; then TFLITE="$(find . -name '*.tflite' -type f | head -n 1)"; fi
+          test -n "$TFLITE"
+          cp "$TFLITE" detector-119/output/royale_detector_119.tflite
+      - name: Extract gameplay frames
+        run: |
+          ffmpeg -hide_banner -loglevel error -i detector-119/gameplay.mp4 -vf "fps=1/2,scale=1280:-1" -frames:v 90 detector-119/frames/frame_%03d.jpg
+          test "$(find detector-119/frames -name '*.jpg' | wc -l)" -ge 5
+      - name: Run TFLite inference and check user's deck classes
+        run: |
+          cat > detector-119/run_inference.py <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from ultralytics import YOLO
+          model_path = "detector-119/output/royale_detector_119.tflite"
+          frames = sorted(Path("detector-119/frames").glob("*.jpg"))
+          model = YOLO(model_path, task="detect")
+          results = model.predict(source=[str(p) for p in frames], imgsz=640, conf=0.25, device="cpu", save=False, verbose=False)
+          counts, rows = Counter(), []
+          for frame, result in zip(frames, results):
+              found = []
+              if result.boxes is not None:
+                  for box in result.boxes:
+                      label = result.names[int(box.cls.item())]
+                      confidence = float(box.conf.item())
+                      counts[label] += 1
+                      found.append({"card": label, "confidence": round(confidence, 4)})
+              rows.append({"frame": frame.name, "detections": found})
+          user_deck = ["GiantCard", "ZapCard", "FireballCard", "RageCard", "PrinceCard", "BomberCard", "MegaMinionCard", "LumberjackCard"]
+          report = {
+              "model": model_path, "format": "TensorFlow Lite float32", "classes": len(model.names),
+              "frames_tested": len(frames),
+              "frames_with_detections": sum(bool(x["detections"]) for x in rows),
+              "detection_counts_by_class": dict(counts),
+              "user_deck_class_names_present": [x for x in user_deck if x in model.names.values()],
+              "user_deck_class_names_missing": [x for x in user_deck if x not in model.names.values()],
+              "per_frame": rows
+          }
+          Path("detector-119/output/report.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k != "per_frame"}, indent=2))
+          assert len(model.names) == 119
+          assert not report["user_deck_class_names_missing"], "Some user deck classes are missing"
+          assert len(frames) >= 5
+          PY
+          python detector-119/run_inference.py
+      - name: Save 119-class validation outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: royale-detector-119-validation
+          path: detector-119/output/
+          if-no-files-found: error
+          retention-days: 14
