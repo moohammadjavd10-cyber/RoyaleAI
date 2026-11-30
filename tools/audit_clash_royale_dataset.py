@@ -136,7 +136,8 @@ def main() -> None:
         parser.error("--group-depth must be at least 1")
 
     names = read_class_names(root)
-    valid_class_ids = set(names)
+    # Padding tokens are present in the model config but are not real detection classes.
+    valid_class_ids = {class_id for class_id, name in names.items() if not name.startswith("pad_")}
     images = sorted(p for p in root.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
     json_files = list(root.rglob("*.json"))
     txt_files = list(root.rglob("*.txt"))
