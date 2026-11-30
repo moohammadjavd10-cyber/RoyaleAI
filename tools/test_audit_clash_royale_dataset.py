@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from collections import Counter
@@ -67,6 +70,35 @@ class DatasetAuditTests(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("outside", errors[0])
 
+    def test_audit_reports_per_class_group_support(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "part2"
+            for group in ("source_a/episode_1", "source_b/episode_2"):
+                folder = root / group
+                folder.mkdir(parents=True)
+                (folder / "frame.jpg").write_bytes(b"fake image")
+                (folder / "frame.txt").write_text(
+                    "0 0.5 0.5 0.2 0.2\n1 0.5 0.5 0.1 0.1\n",
+                    encoding="utf-8")
+                (folder / "frame.json").write_text(json.dumps({
+                    "imageWidth": 100, "imageHeight": 100,
+                    "shapes": [
+                        {"label": "giant", "points": [[40, 40], [60, 60]]},
+                        {"label": "bomber", "points": [[45, 45], [55, 55]]},
+                    ],
+                }), encoding="utf-8")
+            (root / "ClashRoyale_detection.yaml").write_text(
+                "nc: 2\nnames:\n  0: giant\n  1: bomber\n",
+                encoding="utf-8")
+            script = Path(__file__).with_name("audit_clash_royale_dataset.py")
+            result = subprocess.run(
+                [sys.executable, str(script), str(root)],
+                check=True, capture_output=True, text=True)
+            report = json.loads(result.stdout)
+            support = {item["name"]: item["groups"]
+                       for item in report["class_group_support"]}
+            self.assertEqual(support, {"giant": 2, "bomber": 2})
+            self.assertEqual(len(report["group_class_frequency"]), 2)
     def test_class_names_reads_yaml_names(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
