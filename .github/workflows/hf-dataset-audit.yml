@@ -52,8 +52,9 @@ jobs:
                   counts[class_name(row["label"], label_feature)] += 1
                 objects = row.get("objects")
                 if isinstance(objects, dict) and "category" in objects:
-                  object_feature = features.get("objects")
-                  category_feature = getattr(getattr(object_feature, "feature", None), "get", lambda *_: None)("category")
+                  category_feature = features["objects"]["category"]
+                  while hasattr(category_feature, "feature"):
+                    category_feature = category_feature.feature
                   for category in objects["category"]:
                     counts[class_name(category, category_feature)] += 1
               report["configs"][config] = {
