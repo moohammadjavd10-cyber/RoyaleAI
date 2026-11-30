@@ -28,7 +28,8 @@ class MainActivity : Activity() {
     private lateinit var captureButton: Button
     private lateinit var captureStatus: TextView
     private var captureReceiverRegistered = false
-    @Volatile private var latestGameplayFrame: Bitmap? = null
+    private val gameplayFrameLock = Any()
+    private var latestGameplayFrame: Bitmap? = null
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
 
@@ -49,9 +50,11 @@ class MainActivity : Activity() {
             val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
             frameExecutor.execute {
                 val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
-                val previous = latestGameplayFrame
-                latestGameplayFrame = decoded
-                previous?.recycle()
+                synchronized(gameplayFrameLock) {
+                    val previous = latestGameplayFrame
+                    latestGameplayFrame = decoded
+                    previous?.recycle()
+                }
                 runOnUiThread {
                     if (captureActive) {
                         captureStatus.text = "فریم تصویری آماده تحلیل است · " + decoded.width + "×" + decoded.height + " · تشخیص نیروها هنوز فعال نیست"
@@ -62,6 +65,11 @@ class MainActivity : Activity() {
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+
+    // Return an independent bitmap so detector inference never races with frame replacement.
+    private fun snapshotGameplayFrame(): Bitmap? = synchronized(gameplayFrameLock) {
+        latestGameplayFrame?.copy(Bitmap.Config.ARGB_8888, false)
+    }
 
     private var engine: Engine? = null
     private var conversation: Conversation? = null
@@ -513,8 +521,10 @@ class MainActivity : Activity() {
             try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
         frameExecutor.shutdownNow()
-        latestGameplayFrame?.recycle()
-        latestGameplayFrame = null
+        synchronized(gameplayFrameLock) {
+            latestGameplayFrame?.recycle()
+            latestGameplayFrame = null
+        }
         executor.execute {
             try {
                 conversation?.close()
