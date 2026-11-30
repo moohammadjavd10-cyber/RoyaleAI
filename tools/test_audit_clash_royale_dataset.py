@@ -148,13 +148,16 @@ class DatasetAuditTests(unittest.TestCase):
             {"label": "giant", "points": [[1, 2], [8, 9]]},
             {"label": "bomber", "points": [[-1, 2], [8, 9]]},
             {"label": "bomber", "points": [[1, 2], ["bad", 9]]},
+            {"label": "bomber", "points": [[float("nan"), 3], [8, 9]]},
+            {"label": "bomber", "points": [[1, 2], [float("inf"), 9]]},
             {"label": "bomber", "points": []},
         ]
         problems = validate_labelme_shapes(shapes, 10, 10)
-        self.assertEqual(len(problems), 3)
+        self.assertEqual(len(problems), 5)
         self.assertIn("outside declared image bounds", problems[0])
-        self.assertIn("coordinates must be numeric", problems[1])
-        self.assertIn("at least two points", problems[2])
+        self.assertIn("coordinates must be finite numbers", problems[1])
+        self.assertIn("coordinates must be finite numbers", problems[2])
+        self.assertIn("at least two points", problems[3])
 
     def test_padding_names_are_not_valid_detection_classes(self):
         self.assertEqual(valid_class_ids_from_names({0: "giant", 1: "pad_0", 2: "bomber"}), {0, 2})
