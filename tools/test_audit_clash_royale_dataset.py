@@ -34,7 +34,7 @@ class DatasetAuditTests(unittest.TestCase):
                 manifest_path("../outside.jpg", root)
             with self.assertRaises(ValueError):
                 manifest_path("images/part2/../../outside.jpg", root)
-            external_with_part2 = Path(directory) / "untrusted" / "part2" / "outside.jpg"
+            external_with_part2 = Path(directory).parent / (Path(directory).name + "-untrusted") / "part2" / "outside.jpg"
             with self.assertRaises(ValueError):
                 manifest_path(str(external_with_part2), root)
 
