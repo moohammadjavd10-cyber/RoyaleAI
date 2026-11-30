@@ -2,9 +2,11 @@
 """Audit a downloaded Clash Royale part2 dataset without modifying it.
 
 Usage:
-  python tools/audit_clash_royale_dataset.py /path/to/Clash-Royale-Detection-Dataset/images/part2
+  python tools/audit_clash_royale_dataset.py /path/to/images/part2
+  python tools/audit_clash_royale_dataset.py /path/to/images/part2 --train-manifest train.txt --val-manifest val.txt
 
-The report is written to stdout as JSON. Uses only the Python standard library.
+Manifest entries may be relative to part2, prefixed with images/part2/, or absolute
+paths below part2. Reports are JSON; only the Python standard library is required.
 """
 from __future__ import annotations
 
@@ -15,6 +17,9 @@ import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
 def read_class_names(root: Path) -> dict[int, str]:
@@ -44,21 +49,69 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def parse_yolo(path: Path, class_counts: Counter[int], errors: list[str]) -> int:
+def match_group(relative: Path, depth: int = 2) -> str:
+    """Group frames by source recording and episode, not by individual frame."""
+    if depth < 1:
+        raise ValueError("group depth must be at least 1")
+    return "/".join(relative.parts[:depth]) if relative.parts else "root"
+
+
+def manifest_path(entry: str, root: Path) -> Path:
+    candidate = Path(entry.strip())
+    if candidate.is_absolute():
+        try:
+            return candidate.resolve().relative_to(root.resolve())
+        except ValueError:
+            parts = candidate.parts
+            if "part2" in parts:
+                return Path(*parts[parts.index("part2") + 1:])
+            raise ValueError(f"path is outside dataset root: {entry}")
+    parts = candidate.parts
+    if len(parts) >= 2 and parts[:2] == ("images", "part2"):
+        return Path(*parts[2:])
+    if parts and parts[0] == "part2":
+        return Path(*parts[1:])
+    return candidate
+
+
+def read_manifest(path: Path, root: Path) -> tuple[set[str], list[str]]:
+    entries: set[str] = set()
+    missing: list[str] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        try:
+            relative = manifest_path(value, root).as_posix()
+        except ValueError as exc:
+            missing.append(f"{path}:{line_number}: {exc}")
+            continue
+        entries.add(relative)
+        if not (root / relative).is_file():
+            missing.append(f"{path}:{line_number}: missing {relative}")
+    return entries, missing
+
+
+def parse_yolo(path: Path, class_counts: Counter[int], errors: list[str],
+               valid_class_ids: set[int]) -> int:
     parsed = 0
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
         fields = line.split()
         try:
-            class_id = int(fields[0])
             if len(fields) < 5:
                 raise ValueError("expected at least 5 fields")
+            class_id = int(fields[0])
             x, y, width, height = map(float, fields[1:5])
+            if class_id not in valid_class_ids:
+                errors.append(f"{path}:{line_number}: unknown or padding class id {class_id}")
             if not all(0.0 <= value <= 1.0 for value in (x, y, width, height)):
                 errors.append(f"{path}:{line_number}: normalized box value outside [0,1]")
             if width <= 0 or height <= 0:
                 errors.append(f"{path}:{line_number}: non-positive box size")
+            if x - width / 2 < 0 or y - height / 2 < 0 or x + width / 2 > 1 or y + height / 2 > 1:
+                errors.append(f"{path}:{line_number}: box extends outside image bounds")
             class_counts[class_id] += 1
             parsed += 1
         except (ValueError, IndexError) as exc:
@@ -71,13 +124,20 @@ def main() -> None:
     parser.add_argument("part2", type=Path, help="Path to the images/part2 directory")
     parser.add_argument("--hash-images", action="store_true",
                         help="Hash images to find byte-identical duplicates (slower)")
+    parser.add_argument("--train-manifest", type=Path, help="Optional train image manifest")
+    parser.add_argument("--val-manifest", type=Path, help="Optional validation image manifest")
+    parser.add_argument("--group-depth", type=int, default=2,
+                        help="Path components used as a source/episode group (default: 2)")
     args = parser.parse_args()
     root = args.part2.expanduser().resolve()
     if not root.is_dir():
         parser.error(f"not a directory: {root}")
+    if args.group_depth < 1:
+        parser.error("--group-depth must be at least 1")
 
     names = read_class_names(root)
-    images = sorted(p for p in root.rglob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png"})
+    valid_class_ids = set(names)
+    images = sorted(p for p in root.rglob("*") if p.suffix.lower() in IMAGE_SUFFIXES)
     json_files = list(root.rglob("*.json"))
     txt_files = list(root.rglob("*.txt"))
     class_counts: Counter[int] = Counter()
@@ -85,77 +145,91 @@ def main() -> None:
     missing_json: list[str] = []
     missing_txt: list[str] = []
     bad_json: list[str] = []
+    json_yolo_count_mismatches: list[str] = []
     parsed_rows = 0
     annotation_objects = 0
     split_groups: Counter[str] = Counter()
-    hashes: dict[str, str] = {}
+    hash_groups: dict[str, list[str]] = {}
 
     for image_path in images:
-        json_path = image_path.with_suffix(".json")
-        txt_path = image_path.with_suffix(".txt")
-        if not json_path.is_file():
-            missing_json.append(str(image_path.relative_to(root)))
-        if not txt_path.is_file():
-            missing_txt.append(str(image_path.relative_to(root)))
-
-        # Group by match/video directory, not by frame, to prevent temporal leakage.
         relative = image_path.relative_to(root)
-        group = relative.parts[0] if len(relative.parts) > 1 else "root"
-        split_groups[group] += 1
+        json_path, txt_path = image_path.with_suffix(".json"), image_path.with_suffix(".txt")
+        if not json_path.is_file():
+            missing_json.append(relative.as_posix())
+        if not txt_path.is_file():
+            missing_txt.append(relative.as_posix())
+        split_groups[match_group(relative, args.group_depth)] += 1
 
+        json_count = None
         if json_path.is_file():
             try:
                 data: dict[str, Any] = json.loads(json_path.read_text(encoding="utf-8"))
-                annotation_objects += len(data.get("shapes", []))
-                if data.get("imageWidth") is None or data.get("imageHeight") is None:
-                    bad_json.append(str(json_path.relative_to(root)) + ": missing image dimensions")
-            except (json.JSONDecodeError, OSError) as exc:
-                bad_json.append(str(json_path.relative_to(root)) + f": {exc}")
+                shapes = data.get("shapes", [])
+                if not isinstance(shapes, list):
+                    raise ValueError("shapes is not a list")
+                json_count = len(shapes)
+                annotation_objects += json_count
+                if not data.get("imageWidth") or not data.get("imageHeight"):
+                    bad_json.append(relative.with_suffix(".json").as_posix() + ": missing image dimensions")
+            except (json.JSONDecodeError, OSError, ValueError) as exc:
+                bad_json.append(relative.with_suffix(".json").as_posix() + f": {exc}")
 
         if txt_path.is_file():
-            parsed_rows += parse_yolo(txt_path, class_counts, errors)
+            before = parsed_rows
+            parsed_rows += parse_yolo(txt_path, class_counts, errors, valid_class_ids)
+            if json_count is not None and parsed_rows - before != json_count:
+                json_yolo_count_mismatches.append(relative.as_posix())
 
         if args.hash_images:
-            digest = sha256(image_path)
-            hashes.setdefault(digest, str(image_path.relative_to(root)))
+            hash_groups.setdefault(sha256(image_path), []).append(relative.as_posix())
 
-    duplicate_hashes: dict[str, list[str]] = {}
-    if args.hash_images:
-        seen: dict[str, list[str]] = {}
-        for image_path in images:
-            digest = sha256(image_path)
-            seen.setdefault(digest, []).append(str(image_path.relative_to(root)))
-        duplicate_hashes = {key: value for key, value in seen.items() if len(value) > 1}
+    duplicate_hashes = [paths for paths in hash_groups.values() if len(paths) > 1]
+    split_report: dict[str, Any] = {}
+    if args.train_manifest or args.val_manifest:
+        manifests: dict[str, set[str]] = {}
+        manifest_errors: dict[str, list[str]] = {}
+        for label, path in (("train", args.train_manifest), ("val", args.val_manifest)):
+            if path:
+                resolved = path.expanduser().resolve()
+                manifests[label], manifest_errors[label] = read_manifest(resolved, root)
+        train, val = manifests.get("train", set()), manifests.get("val", set())
+        train_groups = {match_group(Path(p), args.group_depth) for p in train}
+        val_groups = {match_group(Path(p), args.group_depth) for p in val}
+        split_report = {
+            "train_entries": len(train), "val_entries": len(val),
+            "exact_path_overlap_count": len(train & val),
+            "shared_group_count": len(train_groups & val_groups),
+            "shared_groups": sorted(train_groups & val_groups)[:100],
+            "manifest_errors": manifest_errors,
+            "warning": "A nonzero shared_group_count indicates match/source leakage across splits."
+        }
 
     report = {
         "root": str(root),
         "counts": {
-            "images": len(images),
-            "labelme_json": len(json_files),
-            "yolo_txt": len(txt_files),
-            "annotation_shapes": annotation_objects,
-            "parsed_yolo_objects": parsed_rows,
-            "match_groups": len(split_groups),
+            "images": len(images), "labelme_json": len(json_files), "yolo_txt": len(txt_files),
+            "annotation_shapes": annotation_objects, "parsed_yolo_objects": parsed_rows,
+            "match_groups": len(split_groups), "named_classes": len(names),
         },
         "class_frequency": [
             {"id": class_id, "name": names.get(class_id, "UNKNOWN"), "objects": count}
             for class_id, count in sorted(class_counts.items())
         ],
         "match_groups": dict(sorted(split_groups.items())),
-        "missing_json_count": len(missing_json),
-        "missing_txt_count": len(missing_txt),
-        "bad_json_count": len(bad_json),
-        "label_error_count": len(errors),
+        "train_validation_audit": split_report,
+        "missing_json_count": len(missing_json), "missing_txt_count": len(missing_txt),
+        "bad_json_count": len(bad_json), "label_error_count": len(errors),
+        "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),
         "examples": {
-            "missing_json": missing_json[:20],
-            "missing_txt": missing_txt[:20],
-            "bad_json": bad_json[:20],
-            "label_errors": errors[:30],
+            "missing_json": missing_json[:20], "missing_txt": missing_txt[:20],
+            "bad_json": bad_json[:20], "label_errors": errors[:30],
+            "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],
         },
-        "exact_duplicate_groups": list(duplicate_hashes.values())[:50],
+        "exact_duplicate_groups": duplicate_hashes[:50],
         "notes": [
-            "Split train/validation/test by match/video group, never by individual frame.",
-            "Inspect near-duplicates and class imbalance before training.",
+            "Group by source recording and episode; verify the correct depth for your dataset.",
+            "YOLO IDs absent from the names map (including padding IDs) are reported.",
+            "Matching JSON/TXT object counts do not prove that class labels or boxes are correct.",
             "This audit does not verify copyright, annotation correctness, or detector accuracy.",
         ],
     }
