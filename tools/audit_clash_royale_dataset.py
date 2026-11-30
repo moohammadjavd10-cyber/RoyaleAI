@@ -14,7 +14,7 @@ import argparse
 import hashlib
 import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -222,6 +222,7 @@ def main() -> None:
     parsed_rows = 0
     annotation_objects = 0
     split_groups: Counter[str] = Counter()
+    group_class_counts: dict[str, Counter[int]] = defaultdict(Counter)
     hash_groups: dict[str, list[str]] = {}
 
     for image_path in images:
@@ -269,6 +270,7 @@ def main() -> None:
             yolo_class_counts: Counter[int] = Counter()
             parsed_rows += parse_yolo(
                 txt_path, class_counts, errors, valid_class_ids, yolo_class_counts)
+            group_class_counts[match_group(relative, args.group_depth)].update(yolo_class_counts)
             if json_count is not None:
                 if parsed_rows - before != json_count:
                     json_yolo_count_mismatches.append(relative.as_posix())
@@ -311,6 +313,23 @@ def main() -> None:
             for class_id, count in sorted(class_counts.items())
         ],
         "match_groups": dict(sorted(split_groups.items())),
+        "class_group_support": [
+            {
+                "id": class_id,
+                "name": names.get(class_id, "UNKNOWN"),
+                "objects": class_counts[class_id],
+                "groups": sum(1 for counts in group_class_counts.values()
+                              if counts[class_id] > 0),
+            }
+            for class_id in sorted(class_counts)
+        ],
+        "group_class_frequency": {
+            group: [
+                {"id": class_id, "name": names.get(class_id, "UNKNOWN"), "objects": count}
+                for class_id, count in sorted(counts.items())
+            ]
+            for group, counts in sorted(group_class_counts.items())
+        },
         "train_validation_audit": split_report,
         "missing_json_count": len(missing_json), "missing_txt_count": len(missing_txt),
         "bad_json_count": len(bad_json), "label_error_count": len(errors),
