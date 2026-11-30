@@ -1,0 +1,116 @@
+name: Validate Clash Royale detector model
+
+on:
+  push:
+    branches:
+      - detector-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export-and-video-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install system tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install model conversion and inference packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ultralytics tensorflow-cpu onnx2tf tf-keras sng4onnx onnx_graphsurgeon opencv-python-headless
+
+      - name: Download published ERA model and its real gameplay video
+        run: |
+          mkdir -p detector-test/frames detector-test/output
+          curl -fL --retry 3 https://raw.githubusercontent.com/rohin19/ERA/main/model/runs/weights/best.pt -o detector-test/best.pt
+          curl -fL --retry 3 https://raw.githubusercontent.com/rohin19/ERA/main/assets/hugovsron.mp4 -o detector-test/gameplay.mp4
+          test "$(stat -c%s detector-test/best.pt)" -gt 1000000
+          test "$(stat -c%s detector-test/gameplay.mp4)" -gt 1000000
+
+      - name: Export YOLO model to float32 TensorFlow Lite
+        run: |
+          yolo export model=detector-test/best.pt format=tflite imgsz=640 int8=False
+          TFLITE="$(find detector-test -name '*.tflite' -type f | head -n 1)"
+          if [ -z "$TFLITE" ]; then
+            TFLITE="$(find . -name '*.tflite' -type f | head -n 1)"
+          fi
+          test -n "$TFLITE"
+          cp "$TFLITE" detector-test/output/royale_detector.tflite
+          echo "TFLITE_MODEL=detector-test/output/royale_detector.tflite" >> "$GITHUB_ENV"
+
+      - name: Extract frames from actual Clash Royale gameplay
+        run: |
+          ffmpeg -hide_banner -loglevel error -i detector-test/gameplay.mp4 -vf "fps=1/2,scale=1280:-1" -frames:v 90 detector-test/frames/frame_%03d.jpg
+          test "$(find detector-test/frames -name '*.jpg' | wc -l)" -ge 5
+
+      - name: Run TFLite inference on gameplay frames
+        run: |
+          cat > detector-test/run_inference.py <<'PY'
+          import csv, json, os
+          from collections import Counter
+          from pathlib import Path
+          from ultralytics import YOLO
+
+          model_path = "detector-test/output/royale_detector.tflite"
+          frames = sorted(Path("detector-test/frames").glob("*.jpg"))
+          model = YOLO(model_path, task="detect")
+          results = model.predict(
+              source=[str(p) for p in frames],
+              imgsz=640,
+              conf=0.25,
+              device="cpu",
+              save=True,
+              save_txt=True,
+              project="detector-test/output",
+              name="annotated",
+              exist_ok=True,
+              verbose=False,
+          )
+          counts = Counter()
+          rows = []
+          for frame, result in zip(frames, results):
+              found = []
+              if result.boxes is not None:
+                  for box in result.boxes:
+                      cls_id = int(box.cls.item())
+                      label = result.names[cls_id]
+                      confidence = float(box.conf.item())
+                      counts[label] += 1
+                      found.append({"card": label, "confidence": round(confidence, 4)})
+              rows.append({"frame": frame.name, "detections": found})
+          report = {
+              "model": model_path,
+              "input_size": 640,
+              "format": "TensorFlow Lite float32",
+              "frames_tested": len(frames),
+              "frames_with_detections": sum(bool(r["detections"]) for r in rows),
+              "detection_counts_by_class": dict(counts),
+              "per_frame": rows,
+          }
+          Path("detector-test/output/report.json").write_text(json.dumps(report, indent=2))
+          print(json.dumps({k:v for k,v in report.items() if k != "per_frame"}, indent=2))
+          if len(frames) < 5:
+              raise SystemExit("Not enough gameplay frames were tested")
+          PY
+          python detector-test/run_inference.py
+
+      - name: Save conversion and gameplay test outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: royale-detector-validation
+          path: detector-test/output/
+          if-no-files-found: error
+          retention-days: 14
