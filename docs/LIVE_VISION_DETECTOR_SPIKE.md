@@ -102,3 +102,15 @@ The Activity replaces and recycles its retained frame under a shared lock and ex
 ## Automated regression checks
 
 The Android CI workflow runs `:app:testDebugUnitTest` before `:app:assembleDebug`. The latest-frame mailbox has JVM tests for newest-value replacement, take-and-empty behavior, and clearing a pending frame. These tests cover queue semantics only; they do not validate troop recognition or device capture performance.
+
+## Cryale deployment and model-rights review
+
+A closer review of the Cryale README rules it out as a direct Android drop-in, despite its MIT-licensed source repository:
+- Its documented object-detection setup uses two separate YOLOv8 weight files downloaded from Google Drive (detector1 and detector2), rather than a single self-contained mobile model.
+- The README documents a verification environment using HarmonyOS for mobile and an Ubuntu workstation with an NVIDIA RTX 4060; the reported timings are from that setup, not a Snapdragon 695 Android benchmark.
+- Its screen-splitting parameters are calibrated to a 1080x2400 (2.22 aspect-ratio) screen and require adjustment for other display geometries.
+- The linked model weights are distributed separately from the source repository. The repository's MIT LICENSE covers the repository's licensed software, but does not by itself establish redistribution rights for those separately hosted weight files or all upstream game-image assets.
+
+Therefore Cryale remains a useful reference for arena/card/elixir region decomposition and dataset construction, not a model we should bundle or claim as offline-compatible until weight provenance, export compatibility, and target-device performance are independently verified.
+
+Reference: https://github.com/2abet/Cryale#model-verification
