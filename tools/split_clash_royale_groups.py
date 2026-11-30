@@ -23,6 +23,8 @@ def split_groups(entries: set[str], ratios: tuple[float, float, float],
     if len(ratios) != 3 or any(not math.isfinite(r) or r <= 0 for r in ratios):
         raise ValueError("three finite, positive split ratios are required")
     total = sum(ratios)
+    if not math.isfinite(total):
+        raise ValueError("sum of split ratios must be finite")
     normalized = tuple(r / total for r in ratios)
     groups: dict[str, list[str]] = defaultdict(list)
     for entry in entries:
