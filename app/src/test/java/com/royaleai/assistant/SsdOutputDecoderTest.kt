@@ -44,6 +44,20 @@ class SsdOutputDecoderTest {
         assertEquals(1, result.size)
     }
 
+    @Test fun ignoresNonIntegralClassIdsInsteadOfTruncatingThem() {
+        val result = SsdOutputDecoder.decode(
+            boxesYxyx = floatArrayOf(
+                0.1f, 0.1f, 0.4f, 0.4f,
+                0.2f, 0.2f, 0.5f, 0.5f
+            ),
+            classIds = floatArrayOf(2.5f, 7f),
+            scores = floatArrayOf(0.95f, 0.9f),
+            reportedCount = 2f
+        )
+        assertEquals(1, result.size)
+        assertEquals(7, result.single().classId)
+    }
+
     @Test fun rejectsMalformedBoxTensor() {
         try {
             SsdOutputDecoder.decode(floatArrayOf(0f, 1f, 2f), floatArrayOf(1f), floatArrayOf(1f), 1f)
