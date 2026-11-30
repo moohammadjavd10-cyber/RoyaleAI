@@ -77,6 +77,30 @@ def labelme_class_counts(shapes: list[Any], names: dict[int, str]) -> tuple[Coun
     return counts, unknown
 
 
+def validate_labelme_shapes(shapes: list[Any], width: float, height: float) -> list[str]:
+    """Check LabelMe point structure and ensure coordinates fit the declared image."""
+    problems: list[str] = []
+    for index, shape in enumerate(shapes):
+        if not isinstance(shape, dict):
+            continue  # labelme_class_counts reports malformed shape objects
+        points = shape.get("points")
+        if not isinstance(points, list) or len(points) < 2:
+            problems.append(f"shape {index}: expected at least two points")
+            continue
+        for point_index, point in enumerate(points):
+            if not isinstance(point, (list, tuple)) or len(point) != 2:
+                problems.append(f"shape {index} point {point_index}: expected [x, y]")
+                continue
+            if any(isinstance(value, bool) or not isinstance(value, (int, float))
+                   for value in point):
+                problems.append(f"shape {index} point {point_index}: coordinates must be numeric")
+                continue
+            x, y = point
+            if not (0 <= x <= width and 0 <= y <= height):
+                problems.append(f"shape {index} point {point_index}: outside declared image bounds")
+    return problems
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -187,6 +211,7 @@ def main() -> None:
     json_yolo_count_mismatches: list[str] = []
     json_yolo_class_mismatches: list[str] = []
     unknown_json_labels: list[str] = []
+    json_geometry_errors: list[str] = []
     parsed_rows = 0
     annotation_objects = 0
     split_groups: Counter[str] = Counter()
@@ -206,7 +231,9 @@ def main() -> None:
         json_labels_known = True
         if json_path.is_file():
             try:
-                data: dict[str, Any] = json.loads(json_path.read_text(encoding="utf-8"))
+                data = json.loads(json_path.read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("top-level JSON value is not an object")
                 shapes = data.get("shapes", [])
                 if not isinstance(shapes, list):
                     raise ValueError("shapes is not a list")
@@ -217,8 +244,16 @@ def main() -> None:
                     json_labels_known = False
                     unknown_json_labels.extend(
                         f"{relative.as_posix()}: {message}" for message in unknown_shapes)
-                if not data.get("imageWidth") or not data.get("imageHeight"):
-                    bad_json.append(relative.with_suffix(".json").as_posix() + ": missing image dimensions")
+                width, height = data.get("imageWidth"), data.get("imageHeight")
+                if (isinstance(width, bool) or isinstance(height, bool)
+                        or not isinstance(width, (int, float))
+                        or not isinstance(height, (int, float))
+                        or width <= 0 or height <= 0):
+                    bad_json.append(relative.with_suffix(".json").as_posix() + ": invalid image dimensions")
+                else:
+                    json_geometry_errors.extend(
+                        f"{relative.as_posix()}: {message}"
+                        for message in validate_labelme_shapes(shapes, width, height))
             except (json.JSONDecodeError, OSError, ValueError) as exc:
                 bad_json.append(relative.with_suffix(".json").as_posix() + f": {exc}")
 
@@ -275,12 +310,14 @@ def main() -> None:
         "json_yolo_object_count_mismatch_count": len(json_yolo_count_mismatches),
         "json_yolo_class_mismatch_count": len(json_yolo_class_mismatches),
         "unknown_json_label_count": len(unknown_json_labels),
+        "json_geometry_error_count": len(json_geometry_errors),
         "examples": {
             "missing_json": missing_json[:20], "missing_txt": missing_txt[:20],
             "bad_json": bad_json[:20], "label_errors": errors[:30],
             "json_yolo_count_mismatches": json_yolo_count_mismatches[:20],
             "json_yolo_class_mismatches": json_yolo_class_mismatches[:20],
             "unknown_json_labels": unknown_json_labels[:30],
+            "json_geometry_errors": json_geometry_errors[:30],
         },
         "exact_duplicate_groups": duplicate_hashes[:50],
         "notes": [
