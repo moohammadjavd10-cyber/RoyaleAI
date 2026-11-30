@@ -1,0 +1,67 @@
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+from audit_clash_royale_dataset import match_group, manifest_path, parse_yolo, read_class_names, read_manifest
+
+
+class DatasetAuditTests(unittest.TestCase):
+    def test_match_group_uses_source_and_episode(self):
+        a = Path("uploader_recording/episode_01/frame001.jpg")
+        b = Path("uploader_recording/episode_02/frame001.jpg")
+        self.assertEqual(match_group(a), "uploader_recording/episode_01")
+        self.assertNotEqual(match_group(a), match_group(b))
+
+    def test_match_group_depth_is_configurable(self):
+        path = Path("source/episode/frame.jpg")
+        self.assertEqual(match_group(path, 1), "source")
+        self.assertEqual(match_group(path, 3), "source/episode/frame.jpg")
+        with self.assertRaises(ValueError):
+            match_group(path, 0)
+
+    def test_manifest_paths_normalize_common_prefixes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self.assertEqual(manifest_path("source/ep/a.jpg", root).as_posix(), "source/ep/a.jpg")
+            self.assertEqual(manifest_path("images/part2/source/ep/a.jpg", root).as_posix(),
+                             "source/ep/a.jpg")
+            self.assertEqual(manifest_path("part2/source/ep/a.jpg", root).as_posix(),
+                             "source/ep/a.jpg")
+            absolute = root / "source/ep/a.jpg"
+            self.assertEqual(manifest_path(str(absolute), root).as_posix(), "source/ep/a.jpg")
+
+    def test_manifest_detects_missing_and_returns_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "part2"
+            root.mkdir()
+            (root / "present.jpg").write_bytes(b"image")
+            manifest = Path(directory) / "train.txt"
+            manifest.write_text("present.jpg\nmissing.jpg\n", encoding="utf-8")
+            entries, missing = read_manifest(manifest, root)
+            self.assertEqual(entries, {"present.jpg", "missing.jpg"})
+            self.assertEqual(len(missing), 1)
+
+    def test_class_names_reads_yaml_names(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "ClashRoyale_detection.yaml").write_text(
+                "nc: 2\nnames:\n  0: Giant\n  1: Bomber\n", encoding="utf-8")
+            self.assertEqual(read_class_names(root), {0: "Giant", 1: "Bomber"})
+
+    def test_yolo_checks_unknown_ids_and_box_bounds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            label = Path(directory) / "frame.txt"
+            label.write_text("0 0.5 0.5 0.2 0.2\n9 0.05 0.5 0.4 0.2\n",
+                             encoding="utf-8")
+            counts = Counter()
+            errors = []
+            rows = parse_yolo(label, counts, errors, {0})
+            self.assertEqual(rows, 2)
+            self.assertEqual(counts, {0: 1, 9: 1})
+            self.assertTrue(any("unknown or padding class id 9" in error for error in errors))
+            self.assertTrue(any("outside image bounds" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
