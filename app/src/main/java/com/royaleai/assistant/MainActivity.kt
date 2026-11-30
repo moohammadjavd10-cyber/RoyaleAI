@@ -18,6 +18,7 @@ import android.widget.*
 import com.google.ai.edge.litertlm.*
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -36,6 +37,7 @@ class MainActivity : Activity() {
     private val frameExecutor = Executors.newSingleThreadExecutor()
     private val pendingFrameJpeg = AtomicReference<ByteArray?>(null)
     private val frameDecodeScheduled = AtomicBoolean(false)
+    private val frameDecodeStopped = AtomicBoolean(false)
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -62,8 +64,9 @@ class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
 
     private fun scheduleLatestFrameDecode() {
-        if (!frameDecodeScheduled.compareAndSet(false, true)) return
-        frameExecutor.execute {
+        if (frameDecodeStopped.get() || !frameDecodeScheduled.compareAndSet(false, true)) return
+        try {
+            frameExecutor.execute {
             try {
                 while (true) {
                     val jpeg = pendingFrameJpeg.getAndSet(null) ?: break
@@ -85,8 +88,11 @@ class MainActivity : Activity() {
             } finally {
                 frameDecodeScheduled.set(false)
                 // Close the race where a new frame arrived just as the worker was exiting.
-                if (pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
+                if (!frameDecodeStopped.get() && pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
             }
+            }
+        } catch (_: RejectedExecutionException) {
+            frameDecodeScheduled.set(false)
         }
     }
 
@@ -544,6 +550,7 @@ class MainActivity : Activity() {
             try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
             try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
+        frameDecodeStopped.set(true)
         pendingFrameJpeg.set(null)
         frameExecutor.shutdownNow()
         synchronized(gameplayFrameLock) {
