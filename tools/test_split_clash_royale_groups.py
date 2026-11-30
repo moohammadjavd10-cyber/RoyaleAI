@@ -39,7 +39,7 @@ class GroupSplitTests(unittest.TestCase):
 
     def test_rejects_non_positive_and_non_finite_ratios(self):
         for ratios in ((0.8, 0.2, 0), (float("nan"), 0.1, 0.1),
-                       (float("inf"), 0.1, 0.1)):
+                       (float("inf"), 0.1, 0.1), (1e308, 1e308, 1.0)):
             with self.subTest(ratios=ratios):
                 with self.assertRaises(ValueError):
                     split_groups(self.entries, ratios, depth=2)
