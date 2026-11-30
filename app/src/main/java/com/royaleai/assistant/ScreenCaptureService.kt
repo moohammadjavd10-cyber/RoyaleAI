@@ -31,6 +31,8 @@ class ScreenCaptureService : Service() {
         const val EXTRA_FRAME_JPEG = "frame_jpeg"
         const val EXTRA_FRAME_WIDTH = "frame_width"
         const val EXTRA_FRAME_HEIGHT = "frame_height"
+        const val EXTRA_FRAME_SEQUENCE = "frame_sequence"
+        const val EXTRA_FRAME_TIMESTAMP_MS = "frame_timestamp_elapsed_ms"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_FRAMES = "captured_frames"
@@ -50,6 +52,7 @@ class ScreenCaptureService : Service() {
     private var lastBroadcast = 0L
     private var lastFrameExport = 0L
     private var frameExports = 0L
+    private var frameSequence = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -133,6 +136,8 @@ class ScreenCaptureService : Service() {
                                 putExtra(EXTRA_FRAME_JPEG, bytes)
                                 putExtra(EXTRA_FRAME_WIDTH, targetWidth)
                                 putExtra(EXTRA_FRAME_HEIGHT, targetHeight)
+                                putExtra(EXTRA_FRAME_SEQUENCE, ++frameSequence)
+                                putExtra(EXTRA_FRAME_TIMESTAMP_MS, now)
                             })
                             frameExports++
                         }
