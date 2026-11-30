@@ -146,3 +146,23 @@ A deeper inspection of the public `wty-yy/Clash-Royale-Detection-Dataset` tree f
 This changes the recommendation: the dataset is a credible candidate for a controlled detector-training experiment, not a ready-to-ship model. Before training/evaluation, rebuild a strict match-disjoint train/validation/test split (preferably by source video and uploader), audit per-class instance counts and label quality for the user's eight cards plus common threats, and add a separate POCO X5 gameplay holdout. Do not report the existing random/frame-level validation as evidence of real-world accuracy.
 
 References: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/tree/master/images/part2 and https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Clash%20Royale%20dataset%20annotation.md
+
+
+## Deeper inspection: wty-yy full-frame annotations (2026-11-30)
+
+A recursive Git tree and sample annotation inspection materially improves the assessment of this dataset:
+
+- The repository tree contains 7,380 `.jpg` files, 6,966 LabelMe `.json` annotations, and 6,972 YOLO-style `.txt` labels under `images/part2`. These are arena-focused gameplay frames, not merely the 4,654 sprite crops.
+- The dataset includes 28 match/episode directories (including multiple distinct match/video identifiers). The annotation log documents several hundred manually labeled frames per episode across different decks and match recordings.
+- Sample frame dimensions are 568x896. The paired LabelMe JSON contains bounding boxes and labels with state suffixes; the converted YOLO text includes class ID, normalized box coordinates, and additional state fields.
+- The checked-in class map has 201 IDs (0–200), including towers, 150+ troop/effect/object categories, UI elements, and padding classes. This is richer than a narrow troop-only dataset and supports future arena-state work.
+- The source README explicitly says videos are sourced from YouTube or self-recorded. Although repository code/data metadata declares MIT, the underlying game footage and visual assets may carry separate rights; MIT metadata alone does not establish rights to redistribute or bundle those images/weights in RoyaleAI.
+- The footage is older (episodes logged mainly 2023–2024), and sample resolution is 568x896. The dataset's arena crop is useful for detector pretraining and label-schema study, but current card visuals/evolutions, newer game UI, and POCO X5 capture geometry require separate validation.
+
+Updated decision: this is the strongest candidate reviewed so far for detector pretraining because it has thousands of paired full arena frames and structured annotations. Do not bundle the dataset into the app. Before training, build a reproducible audit that checks image/annotation pairing, class frequencies, state-suffix parsing, duplicate/near-duplicate frames, match-level train/validation/test separation, and rights/provenance. Use the dataset only as a research/training candidate pending asset-rights review; final evaluation must include newly captured, held-out gameplay from the target device.
+
+References:
+- https://github.com/wty-yy/Clash-Royale-Detection-Dataset/tree/master/images/part2
+- https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Clash%20Royale%20dataset%20annotation.md
+- https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/Images%20annotate%20logs.md
+- https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/images/part2/ClashRoyale_detection.yaml
