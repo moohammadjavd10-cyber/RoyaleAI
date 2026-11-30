@@ -6,7 +6,9 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import java.io.ByteArrayOutputStream
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
@@ -25,6 +27,10 @@ class ScreenCaptureService : Service() {
     companion object {
         const val ACTION_STATUS = "com.royaleai.assistant.CAPTURE_STATUS"
         const val ACTION_STOP = "com.royaleai.assistant.CAPTURE_STOP"
+        const val ACTION_FRAME = "com.royaleai.assistant.CAPTURE_FRAME"
+        const val EXTRA_FRAME_JPEG = "frame_jpeg"
+        const val EXTRA_FRAME_WIDTH = "frame_width"
+        const val EXTRA_FRAME_HEIGHT = "frame_height"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_FRAMES = "captured_frames"
@@ -39,6 +45,8 @@ class ScreenCaptureService : Service() {
     private var worker: HandlerThread? = null
     private var frames = 0L
     private var lastBroadcast = 0L
+    private var lastFrameExport = 0L
+    private var frameExports = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -95,12 +103,44 @@ class ScreenCaptureService : Service() {
             imageReader!!.setOnImageAvailableListener({ reader ->
                 val image = reader.acquireLatestImage()
                 if (image != null) {
-                    image.close()
-                    frames++
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastBroadcast >= 1000L) {
-                        lastBroadcast = now
-                        publishStatus("running")
+                    try {
+                        frames++
+                        val now = SystemClock.elapsedRealtime()
+                        // Export a compact frame twice per second; processing stays off the UI thread.
+                        if (now - lastFrameExport >= 500L) {
+                            lastFrameExport = now
+                            val plane = image.planes[0]
+                            val pixelStride = plane.pixelStride
+                            val rowPadding = plane.rowStride - pixelStride * image.width
+                            val paddedWidth = image.width + rowPadding / pixelStride
+                            val source = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
+                            source.copyPixelsFromBuffer(plane.buffer)
+                            val frame = Bitmap.createBitmap(source, 0, 0, image.width, image.height)
+                            source.recycle()
+                            val targetWidth = minOf(320, frame.width)
+                            val targetHeight = (frame.height * targetWidth.toFloat() / frame.width).toInt().coerceAtLeast(1)
+                            val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
+                            frame.recycle()
+                            val bytes = ByteArrayOutputStream().use { output ->
+                                scaled.compress(Bitmap.CompressFormat.JPEG, 65, output)
+                                output.toByteArray()
+                            }
+                            scaled.recycle()
+                            sendBroadcast(Intent(ACTION_FRAME).setPackage(packageName).apply {
+                                putExtra(EXTRA_FRAME_JPEG, bytes)
+                                putExtra(EXTRA_FRAME_WIDTH, targetWidth)
+                                putExtra(EXTRA_FRAME_HEIGHT, targetHeight)
+                            })
+                            frameExports++
+                        }
+                        if (now - lastBroadcast >= 1000L) {
+                            lastBroadcast = now
+                            publishStatus("running")
+                        }
+                    } catch (error: Exception) {
+                        publishStatus("خطا در آماده‌سازی فریم: ${error.message}")
+                    } finally {
+                        image.close()
                     }
                 }
             }, handler)
@@ -136,6 +176,7 @@ class ScreenCaptureService : Service() {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).apply {
             putExtra(EXTRA_STATE, state)
             putExtra(EXTRA_FRAMES, frames)
+            putExtra("exported_frames", frameExports)
         })
     }
 
