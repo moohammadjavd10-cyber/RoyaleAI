@@ -30,6 +30,10 @@ class DatasetAuditTests(unittest.TestCase):
                              "source/ep/a.jpg")
             absolute = root / "source/ep/a.jpg"
             self.assertEqual(manifest_path(str(absolute), root).as_posix(), "source/ep/a.jpg")
+            with self.assertRaises(ValueError):
+                manifest_path("../outside.jpg", root)
+            with self.assertRaises(ValueError):
+                manifest_path("images/part2/../../outside.jpg", root)
 
     def test_manifest_detects_missing_and_returns_paths(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -41,6 +45,24 @@ class DatasetAuditTests(unittest.TestCase):
             entries, missing = read_manifest(manifest, root)
             self.assertEqual(entries, {"present.jpg", "missing.jpg"})
             self.assertEqual(len(missing), 1)
+
+    def test_manifest_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "part2"
+            root.mkdir()
+            outside = base / "outside.jpg"
+            outside.write_bytes(b"not part of dataset")
+            try:
+                (root / "escape.jpg").symlink_to(outside)
+            except OSError:
+                self.skipTest("symlinks are unavailable on this platform")
+            manifest = base / "train.txt"
+            manifest.write_text("escape.jpg\\n", encoding="utf-8")
+            entries, errors = read_manifest(manifest, root)
+            self.assertEqual(entries, set())
+            self.assertEqual(len(errors), 1)
+            self.assertIn("outside", errors[0])
 
     def test_class_names_reads_yaml_names(self):
         with tempfile.TemporaryDirectory() as directory:
