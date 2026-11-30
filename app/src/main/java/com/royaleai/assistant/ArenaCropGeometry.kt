@@ -23,6 +23,10 @@ data class NormalizedArenaRect(
 
 /** Integer pixel crop using right/bottom-exclusive coordinates. */
 data class PixelCropRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    init {
+        require(left >= 0 && top >= 0) { "Crop origin must not be negative" }
+        require(left < right && top < bottom) { "Pixel crop must have positive area" }
+    }
     val width: Int get() = right - left
     val height: Int get() = bottom - top
 }
@@ -45,6 +49,29 @@ object ArenaCropGeometry {
         val bottom = ceil(arena.bottom * frameHeight).toInt().coerceIn(0, frameHeight)
         require(left < right && top < bottom) { "Arena crop is empty at this frame size" }
         return PixelCropRect(left, top, right, bottom)
+    }
+
+    /**
+     * Maps a detector box through the exact integer crop used for Bitmap.createBitmap.
+     * This avoids small coordinate drift caused by outward pixel rounding.
+     */
+    fun toFrameBox(
+        box: NormalizedBox,
+        crop: PixelCropRect,
+        frameWidth: Int,
+        frameHeight: Int
+    ): NormalizedBox {
+        require(frameWidth > 0 && frameHeight > 0) { "Frame dimensions must be positive" }
+        require(crop.right <= frameWidth && crop.bottom <= frameHeight) { "Crop exceeds frame bounds" }
+        require(box.left.isFinite() && box.top.isFinite() && box.right.isFinite() && box.bottom.isFinite())
+        require(box.left >= 0f && box.top >= 0f && box.right <= 1f && box.bottom <= 1f)
+        require(box.left <= box.right && box.top <= box.bottom)
+        return NormalizedBox(
+            left = (crop.left + box.left * crop.width) / frameWidth,
+            top = (crop.top + box.top * crop.height) / frameHeight,
+            right = (crop.left + box.right * crop.width) / frameWidth,
+            bottom = (crop.top + box.bottom * crop.height) / frameHeight
+        )
     }
 
     /** Maps a detector box normalized to the cropped arena back to the full frame. */
