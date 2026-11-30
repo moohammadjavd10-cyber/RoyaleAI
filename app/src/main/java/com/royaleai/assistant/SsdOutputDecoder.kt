@@ -17,7 +17,9 @@ object SsdOutputDecoder {
         scoreThreshold: Float = 0.45f
     ): List<DetectionCandidate> {
         require(scoreThreshold.isFinite() && scoreThreshold in 0f..1f)
-        require(reportedCount.isFinite() && reportedCount >= 0f)
+        require(reportedCount.isFinite() && reportedCount >= 0f && reportedCount % 1f == 0f) {
+            "SSD detection count must be a finite non-negative integer"
+        }
         require(boxesYxyx.size % 4 == 0) { "SSD boxes must contain groups of four coordinates" }
 
         val boxCount = boxesYxyx.size / 4
