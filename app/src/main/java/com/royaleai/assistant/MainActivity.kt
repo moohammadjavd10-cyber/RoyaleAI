@@ -67,29 +67,29 @@ class MainActivity : Activity() {
         if (frameDecodeStopped.get() || !frameDecodeScheduled.compareAndSet(false, true)) return
         try {
             frameExecutor.execute {
-            try {
-                while (true) {
-                    val jpeg = pendingFrameJpeg.getAndSet(null) ?: break
-                    val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
-                    val width = decoded.width
-                    val height = decoded.height
-                    synchronized(gameplayFrameLock) {
-                        val previous = latestGameplayFrame
-                        latestGameplayFrame = decoded
-                        previous?.recycle()
-                    }
-                    // Capture dimensions before posting: the bitmap may be replaced and recycled first.
-                    runOnUiThread {
-                        if (captureActive && !isFinishing) {
-                            captureStatus.text = "فریم تصویری آماده تحلیل است · ${width}×${height} · تشخیص نیروها هنوز فعال نیست"
+                try {
+                    while (true) {
+                        val jpeg = pendingFrameJpeg.getAndSet(null) ?: break
+                        val decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: continue
+                        val width = decoded.width
+                        val height = decoded.height
+                        synchronized(gameplayFrameLock) {
+                            val previous = latestGameplayFrame
+                            latestGameplayFrame = decoded
+                            previous?.recycle()
+                        }
+                        // Capture dimensions before posting: the bitmap may be replaced and recycled first.
+                        runOnUiThread {
+                            if (captureActive && !isFinishing) {
+                                captureStatus.text = "فریم تصویری آماده تحلیل است · ${width}×${height} · تشخیص نیروها هنوز فعال نیست"
+                            }
                         }
                     }
+                } finally {
+                    frameDecodeScheduled.set(false)
+                    // Close the race where a new frame arrived just as the worker was exiting.
+                    if (!frameDecodeStopped.get() && pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
                 }
-            } finally {
-                frameDecodeScheduled.set(false)
-                // Close the race where a new frame arrived just as the worker was exiting.
-                if (!frameDecodeStopped.get() && pendingFrameJpeg.get() != null) scheduleLatestFrameDecode()
-            }
             }
         } catch (_: RejectedExecutionException) {
             frameDecodeScheduled.set(false)
