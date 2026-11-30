@@ -138,7 +138,12 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
-                val answer = conversation!!.sendMessage(message).toString()
+                val rawAnswer = conversation!!.sendMessage(
+                    message,
+                    extraContext = mapOf("enable_thinking" to false),
+                    maxOutputToken = 160
+                ).toString()
+                val answer = cleanModelResponse(rawAnswer)
 
                 runOnUiThread {
                     responseView.text = "RoyaleAI: $answer"
@@ -338,6 +343,19 @@ class MainActivity : Activity() {
                 addMessage("بارگذاری مدل ناموفق بود: ${e.message}")
                 loadButton.isEnabled = true
             }
+        }
+    }
+
+    private fun cleanModelResponse(raw: String): String {
+        val cleaned = raw
+            .replace(Regex("<\\|[^>]*\\|>"), "")
+            .replace(Regex("<lim_[^>]*>", RegexOption.IGNORE_CASE), "")
+            .trim()
+
+        return if (cleaned.isBlank() || cleaned.equals("user", ignoreCase = true)) {
+            "پاسخ قابل‌استفاده تولید نشد؛ سؤال را کوتاه‌تر و دقیق‌تر بپرس."
+        } else {
+            cleaned
         }
     }
 
