@@ -3,8 +3,8 @@
 ## Current verified state
 
 - `ScreenCaptureService` exports a JPEG frame every 500 ms.
-- Exported frames are downscaled to a maximum width of 320 px and JPEG quality 65.
-- `MainActivity` decodes and retains the newest frame, but no detector consumes it.
+- Exported frames are downscaled to a maximum width of 640 px and JPEG quality 75 (500 ms cadence).
+- `MainActivity` decodes and retains the newest frame using a latest-only compressed-frame slot, so slow decoding does not accumulate a FIFO backlog; no detector consumes it.
 - The current APK therefore does **not** recognize troops, estimate elixir, or make decisions from the screen.
 
 ## Deployment direction
@@ -95,6 +95,6 @@ Reference: https://github.com/wty-yy/Clash-Royale-Detection-Dataset/blob/master/
 
 The capture exporter now targets a maximum width of 640 px (previously 320 px) and JPEG quality 75 (previously 65), retaining the existing 500 ms export cadence. This is a preparatory capture-quality improvement only; it does not add inference and its CPU, memory, and broadcast cost still needs measurement on the target phone. The full-screen frame is retained for now; arena cropping should be implemented only after the actual game viewport geometry is measured.
 
-## Frame ownership safety
+## Frame ownership and freshness safety
 
-The Activity now replaces and recycles its retained frame under a shared lock and exposes a snapshot helper that returns an independent bitmap copy. A future detector must use that snapshot and recycle its own copy after inference; it must never retain or recycle the Activity-owned frame. This avoids a use-after-recycle race when capture continues while inference is running.
+The Activity replaces and recycles its retained frame under a shared lock and exposes a snapshot helper that returns an independent bitmap copy. A future detector must use that snapshot and recycle its own copy after inference; it must never retain or recycle the Activity-owned frame. The decode worker stores only the newest pending JPEG and drains the latest value, preventing an unbounded queue of stale frames if decoding falls behind the 2 FPS capture cadence. UI status updates use copied width/height values rather than reading a bitmap after it may have been recycled. These safeguards prepare the handoff, but do not constitute detector inference.
