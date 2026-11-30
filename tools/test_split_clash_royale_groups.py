@@ -27,7 +27,7 @@ class GroupSplitTests(unittest.TestCase):
         self.assertFalse(group_sets["val"] & group_sets["test"])
         self.assertTrue(all(splits[name] for name in ("train", "val", "test")))
 
-    def test_split_is_reproducible_and_seed_sensitive(self):
+    def test_split_is_reproducible(self):
         first = split_groups(self.entries, (0.8, 0.1, 0.1), seed="fixed")
         again = split_groups(self.entries, (0.8, 0.1, 0.1), seed="fixed")
         self.assertEqual(first, again)
@@ -37,9 +37,12 @@ class GroupSplitTests(unittest.TestCase):
             split_groups({"one/episode/a.jpg", "two/episode/b.jpg"},
                          (0.8, 0.1, 0.1), depth=2)
 
-    def test_rejects_non_positive_ratios(self):
-        with self.assertRaises(ValueError):
-            split_groups(self.entries, (0.8, 0.2, 0), depth=2)
+    def test_rejects_non_positive_and_non_finite_ratios(self):
+        for ratios in ((0.8, 0.2, 0), (float("nan"), 0.1, 0.1),
+                       (float("inf"), 0.1, 0.1)):
+            with self.subTest(ratios=ratios):
+                with self.assertRaises(ValueError):
+                    split_groups(self.entries, ratios, depth=2)
 
 
 if __name__ == "__main__":
