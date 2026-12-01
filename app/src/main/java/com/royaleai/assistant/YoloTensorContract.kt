@@ -22,17 +22,20 @@ object YoloTensorContract {
             "Expected batch size 1, got ${shape[0]}"
         }
         val featureCount = spec.featuresPerPrediction
-        val lastMatches = shape[2] == featureCount
-        val middleMatches = shape[1] == featureCount
-        require(lastMatches.xor(middleMatches)) {
-            when {
-                lastMatches && middleMatches ->
-                    "Ambiguous YOLO tensor shape $shape: both axes match feature count $featureCount"
-                else ->
-                    "YOLO feature count mismatch: expected $featureCount features, got shape $shape"
+        val predictionCount = when (spec.layout) {
+            YoloTensorLayout.FEATURES_LAST -> {
+                require(shape[2] == featureCount) {
+                    "FEATURES_LAST expects $featureCount features in last axis, got shape $shape"
+                }
+                shape[1]
+            }
+            YoloTensorLayout.CHANNELS_FIRST -> {
+                require(shape[1] == featureCount) {
+                    "CHANNELS_FIRST expects $featureCount features in middle axis, got shape $shape"
+                }
+                shape[2]
             }
         }
-        val predictionCount = if (lastMatches) shape[1] else shape[2]
         require(predictionCount > 0) {
             "YOLO prediction dimension must be positive, got $predictionCount"
         }
