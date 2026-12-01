@@ -58,7 +58,7 @@ class YoloOutputDecoderTest {
         val result = YoloOutputDecoder.decode(
             floatArrayOf(
                 0.5f, 0.5f, 0f, 0.2f, 0.9f, 0.1f,
-                0.5f, 0.5f, 0.2f, 0.2f, Float.NaN, 0.9f
+                0.5f, 0.5f, 0.2f, 0.2f, Float.NaN, Float.NaN
             ),
             2, spec()
         )
