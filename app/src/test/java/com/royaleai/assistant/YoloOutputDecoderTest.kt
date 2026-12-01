@@ -30,7 +30,7 @@ class YoloOutputDecoderTest {
         val result = YoloOutputDecoder.decode(
             floatArrayOf(
                 0.5f, 0.25f, 0.5f, 0.25f, 0.4f, 0.3f,
-                0.5f, 0.25f, 0.2f, 0.1f, 0.9f, 0.8f
+                0.5f, 0.25f, 0.9f, 0.1f, 0.1f, 0.8f
             ),
             2, spec(layout = YoloTensorLayout.CHANNELS_FIRST)
         )
