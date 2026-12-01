@@ -1,0 +1,25 @@
+{
+  "image": "images/frame_0064.5s.jpg",
+  "source_video_timestamp_seconds": 64.5,
+  "image_size": {
+    "width": 1080,
+    "height": 2400
+  },
+  "class_id": 6,
+  "class_name": "ally_mega_minion",
+  "bbox_xyxy_pixels": [
+    795,
+    900,
+    935,
+    1035
+  ],
+  "bbox_format_yolo": [
+    0.800926,
+    0.403125,
+    0.12963,
+    0.05625
+  ],
+  "lane": "right",
+  "team": "blue/ally",
+  "review": "Same blue-armored flying unit manually tracked across adjacent frames. Approximate box; independent review recommended."
+}
