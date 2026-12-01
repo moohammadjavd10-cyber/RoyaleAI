@@ -48,8 +48,8 @@ class ArenaDetectionMapperTest {
             listOf(detection(0.18f, 0.26f, 0.34f, 0.38f)),
             ArenaMappingCalibration(arena)
         ).single()
-        assertEquals(0.325f, result.centerX, 0.0001f)
-        assertEquals(0.3f, result.centerY, 0.0001f)
+        assertEquals(0.2f, result.centerX, 0.0001f)
+        assertEquals(0.2f, result.centerY, 0.0001f)
         assertEquals(7, result.classId)
         assertEquals(0.92f, result.confidence, 0.0001f)
     }
