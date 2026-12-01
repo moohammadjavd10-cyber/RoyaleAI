@@ -1,4 +1,5 @@
 name: Export Clash Royale v10 TFLite
+# Export uses the dataset repository type for the upstream class manifest.
 
 on:
   workflow_dispatch:
