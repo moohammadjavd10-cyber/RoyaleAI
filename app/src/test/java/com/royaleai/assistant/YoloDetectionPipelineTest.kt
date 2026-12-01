@@ -12,11 +12,16 @@ class YoloDetectionPipelineTest {
         inputHeight = 640
     )
 
-    private fun metadata(shape: List<Int>, type: String = "FLOAT32") =
-        LiteRtModelInspector.TensorReport(
-            index = 0, name = "Identity", shape = shape,
-            shapeSignature = shape, dataType = type, byteSize = 0,
-            quantizationScale = 0f, quantizationZeroPoint = 0
+    private fun report(shape: List<Int>, type: String = "FLOAT32") =
+        LiteRtModelInspector.Report(
+            inputs = emptyList(),
+            outputs = listOf(
+                LiteRtModelInspector.TensorReport(
+                    index = 0, name = "Identity", shape = shape,
+                    shapeSignature = shape, dataType = type, byteSize = 0,
+                    quantizationScale = 0f, quantizationZeroPoint = 0
+                )
+            )
         )
 
     @Test fun appliesClassAwareNmsAfterYoloDecode() {
@@ -31,38 +36,50 @@ class YoloDetectionPipelineTest {
             scoreThreshold = 0.25f,
             iouThreshold = 0.5f
         )
-        // First two overlap and share class 0; third overlaps but is class 1.
         assertEquals(2, detections.size)
         assertEquals(0, detections[0].classId)
         assertEquals(1, detections[1].classId)
     }
 
-    @Test fun inspectedOutputMetadataSuppliesPredictionCount() {
+    @Test fun inspectedModelReportDrivesPredictionCount() {
         val detections = YoloDetectionPipeline.decodeAndProcess(
             tensor = floatArrayOf(
                 0.5f, 0.5f, 0.4f, 0.4f, 0.9f, 0.1f,
                 0.5f, 0.5f, 0.4f, 0.4f, 0.1f, 0.95f
             ),
-            outputMetadata = metadata(listOf(1, 2, 6)),
+            modelReport = report(listOf(1, 2, 6)),
+            outputTensorIndex = 0,
             spec = spec
         )
         assertEquals(2, detections.size)
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun inspectedMetadataRejectsLayoutMismatchBeforeDecode() {
+    fun rejectsWrongTensorIndexBeforeDecode() {
         YoloDetectionPipeline.decodeAndProcess(
             tensor = FloatArray(12),
-            outputMetadata = metadata(listOf(1, 6, 2)),
+            modelReport = report(listOf(1, 2, 6)),
+            outputTensorIndex = 3,
             spec = spec
         )
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun inspectedMetadataRejectsWrongDataTypeBeforeDecode() {
+    fun rejectsLayoutMismatchBeforeDecode() {
         YoloDetectionPipeline.decodeAndProcess(
             tensor = FloatArray(12),
-            outputMetadata = metadata(listOf(1, 2, 6), "INT8"),
+            modelReport = report(listOf(1, 6, 2)),
+            outputTensorIndex = 0,
+            spec = spec
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsWrongDataTypeBeforeDecode() {
+        YoloDetectionPipeline.decodeAndProcess(
+            tensor = FloatArray(12),
+            modelReport = report(listOf(1, 2, 6), "INT8"),
+            outputTensorIndex = 0,
             spec = spec
         )
     }
