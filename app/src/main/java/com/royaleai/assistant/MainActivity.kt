@@ -41,6 +41,9 @@ class MainActivity : Activity() {
     @Volatile private var latestFrameMetadata: CapturedFrameMetadata? = null
     private val frameDecodeScheduled = AtomicBoolean(false)
     private val frameDecodeStopped = AtomicBoolean(false)
+    private val detectorLock = Any()
+    @Volatile private var detectorRunner: LiteRtYoloRunner? = null
+    private val troopClassNames = listOf("یار Giant", "حریف Giant", "یار Prince", "حریف Prince", "یار Bomber", "حریف Bomber", "یار Mega Minion", "حریف Mega Minion", "یار Lumberjack", "حریف Lumberjack")
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -48,7 +51,7 @@ class MainActivity : Activity() {
             val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
             val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
             captureActive = state == "running"
-            captureStatus.text = if (state == "running") "دریافت فریم فعال است؛ تشخیص نیروها هنوز فعال نیست · فریم: $frames" else state
+            captureStatus.text = if (state == "running") "دریافت فریم فعال · فریم: $frames" else state
             captureButton.text = if (captureActive) "توقف دریافت زنده از صفحه بازی" else "شروع دریافت زنده از صفحه بازی"
         }
     }
@@ -81,6 +84,14 @@ class MainActivity : Activity() {
                         val decoded = BitmapFactory.decodeByteArray(packet.jpeg, 0, packet.jpeg.size) ?: continue
                         val width = decoded.width
                         val height = decoded.height
+                        val detections = try {
+                            synchronized(detectorLock) { detectorRunner?.detect(decoded) }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                if (!isDestroyed) captureStatus.text = "خطای تشخیص: ${error.message}"
+                            }
+                            null
+                        }
                         val frameAccepted = synchronized(gameplayFrameLock) {
                             if (frameDecodeStopped.get()) {
                                 decoded.recycle()
@@ -98,7 +109,10 @@ class MainActivity : Activity() {
                         // Capture dimensions before posting: the bitmap may be replaced and recycled first.
                         runOnUiThread {
                             if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
-                                captureStatus.text = "فریم آماده تحلیل · ${width}×${height} · شماره ${packet.metadata.sequence} · تشخیص نیروها هنوز فعال نیست"
+                                val summary = detections?.groupingBy { it.classId }?.eachCount()?.entries?.sortedBy { it.key }?.joinToString("، ") { entry ->
+                                    (troopClassNames.getOrNull(entry.key) ?: ("کلاس " + entry.key)) + ": " + entry.value
+                                }
+                                captureStatus.text = if (detections == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else "تشخیص انجام شد · ${detections.size} نیرو · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
                             }
                         }
                     }
@@ -183,7 +197,7 @@ class MainActivity : Activity() {
         root.addView(loadButton)
 
         inspectorButton = Button(this)
-        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+        inspectorButton.text = "بارگذاری مدل تشخیص نیروها (.tflite)"
         root.addView(inspectorButton)
 
         // One-tap tactical prompts for common match situations.
@@ -295,7 +309,7 @@ class MainActivity : Activity() {
 
         inspectorButton.setOnClickListener {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                type = "*/*"
+                type = "application/octet-stream"
                 addCategory(Intent.CATEGORY_OPENABLE)
             }
             startActivityForResult(intent, 300)
@@ -391,36 +405,38 @@ class MainActivity : Activity() {
         if (requestCode == 300 && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
             inspectorButton.isEnabled = false
-            inspectorButton.text = "در حال بررسی مدل تشخیص..."
-            addMessage("در حال خواندن مشخصات فایل مدل تشخیص؛ این کار روی پردازندهٔ پس‌زمینه انجام می‌شود.")
-
+            inspectorButton.text = "در حال بارگذاری مدل تشخیص..."
             executor.execute {
                 try {
-                    val detectorFile = File(filesDir, "detector-inspection.tflite")
-                    contentResolver.openInputStream(uri).use { inputStream ->
-                        requireNotNull(inputStream) { "فایل انتخاب‌شده قابل خواندن نیست." }
-                        detectorFile.outputStream().use { output -> inputStream.copyTo(output) }
+                    val tempFile = File(filesDir, "royale-detector.tflite.tmp")
+                    contentResolver.openInputStream(uri).use { stream ->
+                        requireNotNull(stream) { "فایل مدل قابل خواندن نیست." }
+                        tempFile.outputStream().use { output -> stream.copyTo(output) }
                     }
-                    require(detectorFile.isFile && detectorFile.length() > 0L) {
-                        "فایل مدل خالی است."
-                    }
-                    val report = LiteRtModelInspector.inspectFile(detectorFile)
+                    require(tempFile.isFile && tempFile.length() > 0L) { "فایل مدل خالی است." }
+                    val newRunner = LiteRtYoloRunner(
+                        modelFile = tempFile,
+                        outputSpec = YoloOutputSpec(classCount = 10, layout = YoloTensorLayout.CHANNELS_FIRST, coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS, inputWidth = 640, inputHeight = 640, hasObjectness = false)
+                    )
+                    val detectorFile = File(filesDir, "royale-detector.tflite")
+                    if (detectorFile.exists()) detectorFile.delete()
+                    check(tempFile.renameTo(detectorFile)) { "ذخیره مدل تشخیص ناموفق بود." }
+                    synchronized(detectorLock) { detectorRunner?.close(); detectorRunner = newRunner }
                     runOnUiThread {
-                        addMessage("گزارش مدل تشخیص:\n${report.toLogText()}")
+                        addMessage("مدل تشخیص ۱۰ کلاس بارگذاری شد؛ فریم‌های زنده اکنون تحلیل می‌شوند.")
                         inspectorButton.isEnabled = true
-                        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+                        inspectorButton.text = "مدل تشخیص بارگذاری شد"
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
-                        addMessage("بررسی مدل ناموفق بود: ${e.message}")
+                        addMessage("بارگذاری مدل تشخیص ناموفق بود: ${e.message}")
                         inspectorButton.isEnabled = true
-                        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+                        inspectorButton.text = "بارگذاری مدل تشخیص نیروها (.tflite)"
                     }
                 }
             }
             return
         }
-
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
 
@@ -638,6 +654,7 @@ class MainActivity : Activity() {
         frameDecodeStopped.set(true)
         pendingFrameJpeg.clear()
         frameExecutor.shutdownNow()
+        synchronized(detectorLock) { detectorRunner?.close(); detectorRunner = null }
         synchronized(gameplayFrameLock) {
             latestGameplayFrame?.recycle()
             latestGameplayFrame = null
