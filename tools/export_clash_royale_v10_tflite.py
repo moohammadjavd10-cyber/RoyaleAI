@@ -34,18 +34,23 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     checkpoint = Path(hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE))
-    classes_file = Path(hf_hub_download(repo_id=DATASET_REPO, filename="classes.txt"))
+    classes_file = Path(hf_hub_download(repo_id=DATASET_REPO, repo_type="dataset", filename="classes.txt"))
     classes = [line.strip() for line in classes_file.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if len(classes) != EXPECTED_CLASSES:
-        raise SystemExit(f"Expected {EXPECTED_CLASSES} v10 classes, found {len(classes)}; refusing mismatched export")
+    if len(classes) < EXPECTED_CLASSES:
+        raise SystemExit(f"Expected at least {EXPECTED_CLASSES} dataset classes, found {len(classes)}")
     if len(set(classes)) != len(classes):
         raise SystemExit("Upstream classes.txt contains duplicate class names")
 
     model = YOLO(str(checkpoint))
     names = model.names
     ordered_names = [names[i] for i in range(len(names))] if isinstance(names, dict) else list(names)
-    if ordered_names != classes:
-        raise SystemExit("Checkpoint class order does not match the dataset classes.txt; refusing export")
+    if len(ordered_names) != EXPECTED_CLASSES:
+        raise SystemExit(f"Expected {EXPECTED_CLASSES} checkpoint classes, found {len(ordered_names)}")
+    # Dataset class ids are append-only. The v10 checkpoint predates the later
+    # 208-class additions, so its 187 names must match the prefix of classes.txt.
+    if ordered_names != classes[:EXPECTED_CLASSES]:
+        raise SystemExit("Checkpoint class order does not match the first 187 dataset classes; refusing export")
+    classes = ordered_names
 
     exported = Path(model.export(format="tflite", imgsz=IMAGE_SIZE, batch=1, device=args.device, nms=False))
     if not exported.is_file():
