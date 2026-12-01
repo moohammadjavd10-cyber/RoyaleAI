@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: clash-royale-v10-export
+  cancel-in-progress: true
+
 jobs:
   export:
     runs-on: ubuntu-latest
@@ -29,6 +33,7 @@ jobs:
       - name: Install exporter dependencies
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "torch==2.5.1+cpu" "torchvision==0.20.1+cpu" --index-url https://download.pytorch.org/whl/cpu
           python -m pip install "ultralytics==8.3.40" "tensorflow==2.16.2" "huggingface_hub>=0.26,<1"
 
       - name: Export and validate model
