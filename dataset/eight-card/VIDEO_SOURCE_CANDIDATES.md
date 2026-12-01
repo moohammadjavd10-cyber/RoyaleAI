@@ -42,3 +42,18 @@ These links are discovery leads only. They are **not** approved training data an
 ## Current status
 
 No footage has been acquired. No frames have been extracted from these links. No training data or model weights are included by this document.
+
+
+## YouTube license verification (important)
+
+YouTube documents two license choices: Standard YouTube License (the default) and Creative Commons Attribution (CC BY). A video being public or embeddable does not grant permission to download, redistribute, or use it for training. YouTube also states it cannot grant rights to another creator's upload; permission must come from the relevant rights holder. See:
+- YouTube Help — Licence types: https://support.google.com/youtube/answer/2797468
+- Supercell Fan Content Policy: https://supercell.com/en/fan-content-policy/
+
+For a potential CC BY source:
+1. Open the video's YouTube details and verify that the video itself is explicitly marked **Creative Commons Attribution**, not Standard YouTube License.
+2. Check that the uploader plausibly owns or controls all footage, audio, overlays, and other included material. A CC label does not cure third-party rights the uploader does not own.
+3. Save a dated screenshot or record of the license panel, video title, channel, URL, and attribution details in the source manifest.
+4. For this project, also check the applicable Supercell Fan Content Policy and obtain creator permission if the intended model-training use is not clearly covered. When uncertain, do not ingest the footage.
+
+No candidate listed above has yet passed these checks. In particular, the earlier gameplay/showcase links remain discovery leads only.
