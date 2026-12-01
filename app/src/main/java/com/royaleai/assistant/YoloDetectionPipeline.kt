@@ -7,19 +7,19 @@ package com.royaleai.assistant
  */
 object YoloDetectionPipeline {
     /**
-     * Preferred entry point when a LiteRT model has been inspected: validate
-     * the selected output metadata against the explicit export contract before
-     * decoding the corresponding FLOAT32 output buffer.
+     * Preferred entry point: select a tensor from the inspected model report,
+     * validate its metadata and decode using the derived prediction count.
      */
     fun decodeAndProcess(
         tensor: FloatArray,
-        outputMetadata: LiteRtModelInspector.TensorReport,
+        modelReport: LiteRtModelInspector.Report,
+        outputTensorIndex: Int,
         spec: YoloOutputSpec,
         scoreThreshold: Float = 0.25f,
         iouThreshold: Float = 0.50f,
         maxDetections: Int = 40
     ): List<Detection> {
-        val match = YoloTensorContract.validate(outputMetadata, spec)
+        val match = YoloTensorContract.validate(modelReport, outputTensorIndex, spec)
         return decodeAndProcess(
             tensor = tensor,
             predictionCount = match.predictionCount,
