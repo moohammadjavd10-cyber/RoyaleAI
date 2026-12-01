@@ -1,0 +1,47 @@
+name: Export Clash Royale v10 TFLite
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cv/litert-detector-spike
+    paths:
+      - "tools/export_clash_royale_v10_tflite.py"
+      - ".github/workflows/export-clash-royale-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install exporter dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "ultralytics==8.3.40" "tensorflow==2.16.2" "huggingface_hub>=0.26,<1"
+
+      - name: Export and validate model
+        run: |
+          python tools/export_clash_royale_v10_tflite.py --output-dir build/clash-royale-v10
+
+      - name: Upload validated model and contract
+        uses: actions/upload-artifact@v4
+        with:
+          name: clash-royale-v10-tflite
+          path: |
+            build/clash-royale-v10/clash-royale-v10-fp32.tflite
+            build/clash-royale-v10/model-contract.json
+            build/clash-royale-v10/classes.txt
+          if-no-files-found: error
+          retention-days: 14
