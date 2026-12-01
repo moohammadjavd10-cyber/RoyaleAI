@@ -406,7 +406,7 @@ class MainActivity : Activity() {
                     }
                     val report = LiteRtModelInspector.inspectFile(detectorFile)
                     runOnUiThread {
-                        addMessage("گزارش مدل تشخیص:\\n${report.toLogText()}")
+                        addMessage("گزارش مدل تشخیص:\n${report.toLogText()}")
                         inspectorButton.isEnabled = true
                         inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
                     }
