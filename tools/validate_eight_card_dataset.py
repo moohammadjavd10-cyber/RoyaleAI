@@ -30,7 +30,7 @@ def validate_box(value, field: str, errors: list[str], path: Path, line: int) ->
     if not isinstance(value, list) or len(value) != 4:
         fail(errors, path, line, f"{field} must be [x1,y1,x2,y2]")
         return
-    if not all(isinstance(v, (int, float)) and math.isfinite(v) and 0 <= v <= 1 for v in value):
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and 0 <= v <= 1 for v in value):
         fail(errors, path, line, f"{field} coordinates must be finite numbers in [0,1]")
         return
     x1, y1, x2, y2 = value
@@ -117,12 +117,17 @@ def main() -> int:
             for key in ("target_region", "impact_region", "effect_region"):
                 if key in event:
                     validate_box(event[key], key, errors, events_path, line_no)
-            if "effect_end_frame" in event and (
-                not isinstance(event["effect_end_frame"], int)
-                or isinstance(event["effect_end_frame"], bool)
-                or event["effect_end_frame"] < event.get("frame_index", 0)
-            ):
-                fail(errors, events_path, line_no, "effect_end_frame must be >= frame_index")
+            if "effect_end_frame" in event:
+                end_frame = event["effect_end_frame"]
+                start_frame = event.get("frame_index")
+                if (
+                    not isinstance(end_frame, int)
+                    or isinstance(end_frame, bool)
+                    or not isinstance(start_frame, int)
+                    or isinstance(start_frame, bool)
+                    or end_frame < start_frame
+                ):
+                    fail(errors, events_path, line_no, "effect_end_frame must be an integer >= frame_index")
             events_checked += 1
 
     if errors:
