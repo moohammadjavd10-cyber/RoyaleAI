@@ -372,7 +372,7 @@ class MainActivity : Activity() {
         val preview = ArenaCalibrationView(this, frame)
         val widthPx = (320 * resources.displayMetrics.density).toInt()
         val heightPx = (widthPx.toFloat() * frame.height / frame.width).toInt()
-            .coerceAtMost((560 * resources.displayMetrics.density).toInt())
+            .coerceAtMost(minOf((360 * resources.displayMetrics.density).toInt(), (resources.displayMetrics.heightPixels * 0.42f).toInt()))
         preview.layoutParams = android.view.ViewGroup.LayoutParams(widthPx, heightPx)
         preview.setPadding(0, 0, 0, 0)
         android.app.AlertDialog.Builder(this)
