@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private var captureReceiverRegistered = false
     private val gameplayFrameLock = Any()
     private var latestGameplayFrame: Bitmap? = null
+    private var frozenCalibrationFrame: Bitmap? = null
+    @Volatile private var returnedFromBackground = false
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
     private val pendingFrameJpeg = LatestFrameMailbox<CapturedFramePacket>()
@@ -358,9 +360,13 @@ class MainActivity : Activity() {
     }
 
     private fun showArenaCalibration() {
-        val frame = snapshotGameplayFrame()
+        // Use the last frame frozen when RoyaleAI returned from the background.
+        // The live capture otherwise immediately starts showing RoyaleAI's own UI.
+        val frame = synchronized(gameplayFrameLock) {
+            frozenCalibrationFrame?.copy(Bitmap.Config.ARGB_8888, false)
+        }
         if (frame == null || frame.isRecycled) {
-            Toast.makeText(this, "اول دریافت تصویر صفحه بازی را روشن کن.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "اول دریافت زنده را روشن کن؛ به بازی برگرد و سپس به RoyaleAI بازگرد تا تصویر زمین ذخیره شود.", Toast.LENGTH_LONG).show()
             return
         }
         val preview = ArenaCalibrationView(this, frame)
@@ -706,6 +712,23 @@ class MainActivity : Activity() {
         return text
     }
 
+    override fun onPause() {
+        returnedFromBackground = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (returnedFromBackground) {
+            returnedFromBackground = false
+            val gameFrame = snapshotGameplayFrame()
+            synchronized(gameplayFrameLock) {
+                frozenCalibrationFrame?.recycle()
+                frozenCalibrationFrame = gameFrame
+            }
+        }
+    }
+
     override fun onDestroy() {
         if (captureReceiverRegistered) {
             try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
@@ -718,6 +741,8 @@ class MainActivity : Activity() {
         synchronized(gameplayFrameLock) {
             latestGameplayFrame?.recycle()
             latestGameplayFrame = null
+            frozenCalibrationFrame?.recycle()
+            frozenCalibrationFrame = null
         }
         executor.execute {
             try {
