@@ -12,12 +12,17 @@ class YoloTensorContractTest {
         inputHeight = 640
     )
 
-    private fun tensor(index: Int, shape: List<Int>, type: String = "FLOAT32") =
-        LiteRtModelInspector.TensorReport(
-            index = index, name = "Identity", shape = shape,
-            shapeSignature = shape, dataType = type, byteSize = 0,
-            quantizationScale = 0f, quantizationZeroPoint = 0
-        )
+    private fun tensor(
+        index: Int,
+        shape: List<Int>,
+        type: String = "FLOAT32",
+        signature: List<Int> = shape,
+        byteSize: Int = shape.fold(4) { total, dimension -> total * dimension }
+    ) = LiteRtModelInspector.TensorReport(
+        index = index, name = "Identity", shape = shape,
+        shapeSignature = signature, dataType = type, byteSize = byteSize,
+        quantizationScale = 0f, quantizationZeroPoint = 0
+    )
 
     @Test fun validatesFeaturesLastTensor() {
         val match = YoloTensorContract.validate(tensor(0, listOf(1, 8400, 84)), spec)
@@ -39,6 +44,14 @@ class YoloTensorContractTest {
             outputs = listOf(tensor(0, listOf(1, 8400, 84)), tensor(1, listOf(1, 10)))
         )
         assertEquals(8400, YoloTensorContract.validate(report, 0, spec).predictionCount)
+    }
+
+    @Test fun acceptsDynamicSignatureWhenResolvedShapeMatches() {
+        val match = YoloTensorContract.validate(
+            tensor(0, listOf(1, 8400, 84), signature = listOf(1, -1, 84)),
+            spec
+        )
+        assertEquals(8400, match.predictionCount)
     }
 
     @Test(expected = IllegalArgumentException::class)
@@ -67,6 +80,11 @@ class YoloTensorContractTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsNonPositiveResolvedDimension() {
+        YoloTensorContract.validate(tensor(0, listOf(1, 0, 84)), spec)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsWrongFeatureCount() {
         YoloTensorContract.validate(tensor(0, listOf(1, 8400, 85)), spec)
     }
@@ -84,5 +102,21 @@ class YoloTensorContractTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsAmbiguousFeatureAxisForSelectedLayout() {
         YoloTensorContract.validate(tensor(0, listOf(1, 84, 84)), spec)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsIncompatibleShapeSignature() {
+        YoloTensorContract.validate(
+            tensor(0, listOf(1, 8400, 84), signature = listOf(1, 4096, 84)),
+            spec
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsWrongTensorByteSize() {
+        YoloTensorContract.validate(
+            tensor(0, listOf(1, 8400, 84), byteSize = 100),
+            spec
+        )
     }
 }
