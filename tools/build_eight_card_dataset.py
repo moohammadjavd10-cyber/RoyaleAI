@@ -64,9 +64,9 @@ def match_pairs(match_dir: Path):
     return pairs, missing
 
 
-def copy_pair(image: Path, label: Path, out: Path, split: str):
+def copy_pair(image: Path, label: Path, out: Path, split: str, match_name: str):
     for kind, source in (("images", image), ("labels", label)):
-        target = out / kind / split / source.name
+        target = out / kind / split / f"{match_name}__{source.name}"
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             raise FileExistsError(f"Duplicate filename across matches: {target}")
@@ -114,7 +114,7 @@ def main():
         for image, label in pairs:
             counts = parse_label(label)
             totals[split].update(counts)
-            copy_pair(image, label, args.out, split)
+            copy_pair(image, label, args.out, split, match.name)
 
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "classes.txt").write_text("\n".join(CLASSES) + "\n", encoding="utf-8")
