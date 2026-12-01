@@ -7,6 +7,19 @@ package com.royaleai.assistant
 object YoloTensorContract {
     data class Match(val predictionCount: Int, val featureCount: Int)
 
+    /** Resolve by output index so an input tensor cannot be passed by mistake. */
+    fun validate(
+        report: LiteRtModelInspector.Report,
+        outputTensorIndex: Int,
+        spec: YoloOutputSpec
+    ): Match {
+        val tensor = report.outputs.singleOrNull { it.index == outputTensorIndex }
+            ?: throw IllegalArgumentException(
+                "LiteRT output tensor index $outputTensorIndex was not found uniquely"
+            )
+        return validate(tensor, spec)
+    }
+
     fun validate(
         tensor: LiteRtModelInspector.TensorReport,
         spec: YoloOutputSpec
