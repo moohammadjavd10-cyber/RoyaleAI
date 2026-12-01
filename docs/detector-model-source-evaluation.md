@@ -115,3 +115,45 @@ all five exact ally class labels are present. It is **not ready to ship**:
 Next action: obtain an authorized dataset export or model artifact, audit
 per-class counts and samples for these five labels, then train/fine-tune and
 export a local LiteRT model. Do not wire the hosted API into the Android app.
+
+
+## Corrected product scope: the complete eight-card deck
+
+The product target is the user's complete eight-card deck, not a five-card
+troop-only detector:
+
+| Card | Category | Initial visual strategy |
+|---|---|---|
+| Giant | Troop | Object detection; ally/enemy and lane |
+| Prince | Troop | Object detection; ally/enemy and lane |
+| Bomber | Troop | Object detection; ally/enemy and lane |
+| Mega Minion | Troop | Object detection; ally/enemy and lane |
+| Lumberjack | Troop | Object detection; ally/enemy and lane |
+| Zap | Spell | Temporal spell-event recognition; impact/effect region |
+| Fireball | Spell | Temporal spell-event recognition; projectile/impact region |
+| Rage | Spell | Temporal spell-event recognition; persistent area-effect region |
+
+The five-class YOLOv11 candidate above is only a possible starting point for
+the troop subset. It does not satisfy the product requirement and must not be
+described as a complete deck detector. Before adopting it, audit all five
+troop classes and obtain a locally deployable artifact with verified rights.
+
+Spells require separate temporal/event labels and evaluation. A card icon in
+the hand is not evidence that a spell was cast. For each spell, annotate the
+cast event, target/impact area, and relevant effect duration across consecutive
+frames. Rage additionally needs area/effect tracking over time. Zap and
+Fireball need cast/impact cues; avoid inferring a cast from an isolated bright
+frame alone.
+
+## Eight-card acceptance gate
+
+The detector/coach is not complete until all eight cards have been evaluated
+on held-out real matches. Report per-card precision/recall, event timing error
+for spells, target/area localization, false activations, and performance under
+effects/overlap. The five troop-class thresholds above remain necessary but
+are not sufficient. Spell-event thresholds must be set after a labeled
+validation set exists; do not invent accuracy claims.
+
+The tactical engine must receive explicit uncertainty when a card/event is not
+visible. It must not claim a spell was cast solely because the spell is in the
+player's hand or because a visually similar effect occurred.
