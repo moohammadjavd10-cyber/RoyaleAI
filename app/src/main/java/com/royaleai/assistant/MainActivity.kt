@@ -411,12 +411,16 @@ class MainActivity : Activity() {
         }
         saveButton.setOnClickListener {
             val rect = preview.getSelection()
-            getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
+            val saved = getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
                 .putBoolean("configured", true)
                 .putFloat("left", rect.left).putFloat("top", rect.top)
                 .putFloat("right", rect.right).putFloat("bottom", rect.bottom)
-                .apply()
-            Toast.makeText(this, "محدوده زمین ذخیره شد؛ تشخیص از این ناحیه انجام می‌شود.", Toast.LENGTH_LONG).show()
+                .commit()
+            if (!saved) {
+                Toast.makeText(this, "ذخیره محدوده انجام نشد؛ دوباره تلاش کن.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            Toast.makeText(this, "محدوده زمین ذخیره شد و برای دفعات بعد باقی می‌ماند.", Toast.LENGTH_LONG).show()
             dialog.dismiss()
             if (!frame.isRecycled) frame.recycle()
         }
