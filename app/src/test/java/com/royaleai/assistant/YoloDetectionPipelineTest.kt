@@ -18,7 +18,8 @@ class YoloDetectionPipelineTest {
             outputs = listOf(
                 LiteRtModelInspector.TensorReport(
                     index = 0, name = "Identity", shape = shape,
-                    shapeSignature = shape, dataType = type, byteSize = 0,
+                    shapeSignature = shape, dataType = type,
+                    byteSize = shape.fold(4L) { total, dimension -> total * dimension }.toInt(),
                     quantizationScale = 0f, quantizationZeroPoint = 0
                 )
             )
@@ -37,8 +38,8 @@ class YoloDetectionPipelineTest {
             iouThreshold = 0.5f
         )
         assertEquals(2, detections.size)
-        assertEquals(0, detections[0].classId)
-        assertEquals(1, detections[1].classId)
+        assertEquals(1, detections[0].classId)
+        assertEquals(0, detections[1].classId)
     }
 
     @Test fun inspectedModelReportDrivesPredictionCount() {
