@@ -59,11 +59,17 @@ object YoloTensorContract {
                 require(shape[2] == featureCount) {
                     "FEATURES_LAST expects $featureCount features in last axis, got shape $shape"
                 }
+                require(shape[1] != featureCount) {
+                    "Ambiguous YOLO feature axis for FEATURES_LAST layout: shape $shape"
+                }
                 shape[1]
             }
             YoloTensorLayout.CHANNELS_FIRST -> {
                 require(shape[1] == featureCount) {
                     "CHANNELS_FIRST expects $featureCount features in middle axis, got shape $shape"
+                }
+                require(shape[2] != featureCount) {
+                    "Ambiguous YOLO feature axis for CHANNELS_FIRST layout: shape $shape"
                 }
                 shape[2]
             }
