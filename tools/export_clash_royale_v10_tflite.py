@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
@@ -58,10 +60,17 @@ def main() -> None:
     destination = out / "clash-royale-v10-fp32.tflite"
     shutil.copy2(exported, destination)
 
+    # Ultralytics' export helper may auto-install optional converter packages,
+    # including tflite-support, which downgrades protobuf below TensorFlow 2.19's
+    # generated-code runtime requirement. Restore compatible pins after export.
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--quiet", "protobuf==5.29.5", "sympy==1.13.1"],
+        check=True,
+    )
     try:
         from tensorflow.lite import Interpreter
-    except ImportError as exc:
-        raise SystemExit("TensorFlow is required to inspect the exported TFLite model") from exc
+    except Exception as exc:
+        raise SystemExit(f"TensorFlow could not load for TFLite inspection: {type(exc).__name__}: {exc}") from exc
 
     interpreter = Interpreter(model_path=str(destination))
     interpreter.allocate_tensors()
