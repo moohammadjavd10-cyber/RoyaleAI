@@ -121,7 +121,7 @@ class MainActivity : Activity() {
                                 val summary = detections?.groupingBy { it.classId }?.eachCount()?.entries?.sortedBy { it.key }?.joinToString("، ") { entry ->
                                     (troopClassNames[entry.key] ?: ("کلاس " + entry.key)) + ": " + entry.value
                                 }
-                                captureStatus.text = if (detections == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else "تشخیص انجام شد · ${detections.size} نیرو · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
+                                captureStatus.text = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تشخیص ناحیه زمین · ${detections.size} مورد · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
                             }
                         }
                     }
