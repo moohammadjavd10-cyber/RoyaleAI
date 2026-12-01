@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var loadButton: Button
     private lateinit var inspectorButton: Button
     private lateinit var captureButton: Button
+    private lateinit var calibrationButton: Button
     private lateinit var captureStatus: TextView
     private var captureReceiverRegistered = false
     private val gameplayFrameLock = Any()
@@ -86,7 +87,14 @@ class MainActivity : Activity() {
                         val width = decoded.width
                         val height = decoded.height
                         val detections = try {
-                            synchronized(detectorLock) { detectorRunner?.detect(decoded) }
+                            val calibration = loadArenaCalibration()
+                            val crop = calibration?.let { ArenaCropGeometry.toPixelRect(it, decoded.width, decoded.height) }
+                            val detectorBitmap = if (crop == null) null else Bitmap.createBitmap(decoded, crop.left, crop.top, crop.width, crop.height)
+                            try {
+                                synchronized(detectorLock) { detectorBitmap?.let { detectorRunner?.detect(it) } }
+                            } finally {
+                                detectorBitmap?.recycle()
+                            }
                         } catch (error: Exception) {
                             runOnUiThread {
                                 if (!isDestroyed) captureStatus.text = "خطای تشخیص: ${error.message}"
@@ -187,6 +195,10 @@ class MainActivity : Activity() {
         captureButton.text = "شروع دریافت زنده از صفحه بازی"
         root.addView(captureButton)
 
+        calibrationButton = Button(this)
+        calibrationButton.text = "تنظیم محدوده زمین بازی"
+        root.addView(calibrationButton)
+
         captureStatus = TextView(this)
         captureStatus.text = "دریافت تصویر ممکن است؛ تشخیص زنده نیروها هنوز فعال نیست"
         captureStatus.setTextColor(Color.LTGRAY)
@@ -273,6 +285,8 @@ class MainActivity : Activity() {
 
         addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
 
+        calibrationButton.setOnClickListener { showArenaCalibration() }
+
         captureButton.setOnClickListener {
             if (captureActive) {
                 startService(Intent(this, ScreenCaptureService::class.java).setAction(ScreenCaptureService.ACTION_STOP))
@@ -330,6 +344,50 @@ class MainActivity : Activity() {
                 initializeModel(savedModel)
             }
         }
+    }
+
+    private fun loadArenaCalibration(): NormalizedArenaRect? {
+        val prefs = getSharedPreferences("arena_calibration", MODE_PRIVATE)
+        if (!prefs.getBoolean("configured", false)) return null
+        return runCatching {
+            NormalizedArenaRect(
+                prefs.getFloat("left", 0f), prefs.getFloat("top", 0f),
+                prefs.getFloat("right", 1f), prefs.getFloat("bottom", 1f)
+            )
+        }.getOrNull()
+    }
+
+    private fun showArenaCalibration() {
+        val frame = snapshotGameplayFrame()
+        if (frame == null || frame.isRecycled) {
+            Toast.makeText(this, "اول دریافت تصویر صفحه بازی را روشن کن.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val preview = ArenaCalibrationView(this, frame)
+        val widthPx = (320 * resources.displayMetrics.density).toInt()
+        val heightPx = (widthPx.toFloat() * frame.height / frame.width).toInt()
+            .coerceAtMost((560 * resources.displayMetrics.density).toInt())
+        android.app.AlertDialog.Builder(this)
+            .setTitle("چهار گوشه زمین را تنظیم کن")
+            .setMessage("نقاط زرد را بکش تا مستطیل، محدوده قابل‌بازی از بالای رودخانه تا پایین زمین را بپوشاند؛ نوارها و منوهای بیرون زمین را وارد نکن.")
+            .setView(preview, 12, 8, 12, 8)
+            .setPositiveButton("ذخیره محدوده") { _, _ ->
+                val rect = preview.getSelection()
+                getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
+                    .putBoolean("configured", true)
+                    .putFloat("left", rect.left).putFloat("top", rect.top)
+                    .putFloat("right", rect.right).putFloat("bottom", rect.bottom)
+                    .apply()
+                Toast.makeText(this, "محدوده زمین ذخیره شد؛ تشخیص از این ناحیه انجام می‌شود.", Toast.LENGTH_LONG).show()
+                frame.recycle()
+            }
+            .setNegativeButton("انصراف") { _, _ -> frame.recycle() }
+            .setOnCancelListener { if (!frame.isRecycled) frame.recycle() }
+            .create().also { dialog ->
+                preview.layoutParams = android.view.ViewGroup.LayoutParams(widthPx, heightPx)
+                dialog.show()
+                dialog.window?.setLayout(widthPx + (32 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
     }
 
     private fun sendUserMessage() {
