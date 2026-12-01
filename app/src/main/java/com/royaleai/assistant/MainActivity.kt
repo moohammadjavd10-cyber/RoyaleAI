@@ -370,31 +370,61 @@ class MainActivity : Activity() {
             return
         }
         val preview = ArenaCalibrationView(this, frame)
-        val widthPx = (320 * resources.displayMetrics.density).toInt()
-        val heightPx = (widthPx.toFloat() * frame.height / frame.width).toInt()
-            .coerceAtMost(minOf((360 * resources.displayMetrics.density).toInt(), (resources.displayMetrics.heightPixels * 0.42f).toInt()))
-        preview.layoutParams = android.view.ViewGroup.LayoutParams(widthPx, heightPx)
+        val density = resources.displayMetrics.density
+        val widthPx = (320 * density).toInt()
+        // Reserve room for explicit action buttons; never rely on AlertDialog's
+        // implicit positive/negative buttons, which were clipped on tall previews.
+        val previewMaxHeight = (resources.displayMetrics.heightPixels * 0.34f).toInt()
+            .coerceAtMost((280 * density).toInt())
+        val previewHeight = (widthPx.toFloat() * frame.height / frame.width).toInt()
+            .coerceAtMost(previewMaxHeight)
+        preview.layoutParams = LinearLayout.LayoutParams(widthPx, previewHeight)
         preview.setPadding(0, 0, 0, 0)
-        android.app.AlertDialog.Builder(this)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), 0)
+            addView(preview)
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val cancelButton = Button(this).apply { text = "انصراف" }
+        val saveButton = Button(this).apply { text = "ذخیره محدوده" }
+        actions.addView(cancelButton)
+        actions.addView(saveButton)
+        content.addView(actions, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("چهار گوشه زمین را تنظیم کن")
             .setMessage("نقاط زرد را بکش تا مستطیل، محدوده قابل‌بازی از بالای رودخانه تا پایین زمین را بپوشاند؛ نوارها و منوهای بیرون زمین را وارد نکن.")
-            .setView(preview)
-            .setPositiveButton("ذخیره محدوده") { _, _ ->
-                val rect = preview.getSelection()
-                getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
-                    .putBoolean("configured", true)
-                    .putFloat("left", rect.left).putFloat("top", rect.top)
-                    .putFloat("right", rect.right).putFloat("bottom", rect.bottom)
-                    .apply()
-                Toast.makeText(this, "محدوده زمین ذخیره شد؛ تشخیص از این ناحیه انجام می‌شود.", Toast.LENGTH_LONG).show()
-                frame.recycle()
-            }
-            .setNegativeButton("انصراف") { _, _ -> frame.recycle() }
+            .setView(content)
             .setOnCancelListener { if (!frame.isRecycled) frame.recycle() }
-            .create().also { dialog ->
-                dialog.show()
-                dialog.window?.setLayout(widthPx + (32 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
+            .create()
+        cancelButton.setOnClickListener {
+            dialog.dismiss()
+            if (!frame.isRecycled) frame.recycle()
+        }
+        saveButton.setOnClickListener {
+            val rect = preview.getSelection()
+            getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
+                .putBoolean("configured", true)
+                .putFloat("left", rect.left).putFloat("top", rect.top)
+                .putFloat("right", rect.right).putFloat("bottom", rect.bottom)
+                .apply()
+            Toast.makeText(this, "محدوده زمین ذخیره شد؛ تشخیص از این ناحیه انجام می‌شود.", Toast.LENGTH_LONG).show()
+            dialog.dismiss()
+            if (!frame.isRecycled) frame.recycle()
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            widthPx + (32 * density).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun sendUserMessage() {
