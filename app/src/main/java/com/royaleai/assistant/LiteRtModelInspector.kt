@@ -2,6 +2,7 @@ package com.royaleai.assistant
 
 import android.content.Context
 import org.tensorflow.lite.Interpreter
+import java.io.File
 import java.io.FileInputStream
 import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
@@ -47,8 +48,18 @@ object LiteRtModelInspector {
         }
     }
 
-    fun inspectAsset(context: Context, assetName: String): Report {
-        val model = mapAsset(context, assetName)
+    fun inspectAsset(context: Context, assetName: String): Report =
+        inspectMapped(mapAsset(context, assetName))
+
+    fun inspectFile(modelFile: File): Report {
+        require(modelFile.isFile && modelFile.length() > 0L) { "Model file is missing or empty" }
+        FileInputStream(modelFile).channel.use { channel ->
+            val mapped = channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())
+            return inspectMapped(mapped)
+        }
+    }
+
+    private fun inspectMapped(model: MappedByteBuffer): Report {
         Interpreter(model).use { interpreter ->
             fun read(index: Int, input: Boolean): TensorReport {
                 val tensor = if (input) interpreter.getInputTensor(index)
