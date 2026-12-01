@@ -367,10 +367,12 @@ class MainActivity : Activity() {
         val widthPx = (320 * resources.displayMetrics.density).toInt()
         val heightPx = (widthPx.toFloat() * frame.height / frame.width).toInt()
             .coerceAtMost((560 * resources.displayMetrics.density).toInt())
+        preview.layoutParams = android.view.ViewGroup.LayoutParams(widthPx, heightPx)
+        preview.setPadding(0, 0, 0, 0)
         android.app.AlertDialog.Builder(this)
             .setTitle("چهار گوشه زمین را تنظیم کن")
             .setMessage("نقاط زرد را بکش تا مستطیل، محدوده قابل‌بازی از بالای رودخانه تا پایین زمین را بپوشاند؛ نوارها و منوهای بیرون زمین را وارد نکن.")
-            .setView(preview, 12, 8, 12, 8)
+            .setView(preview)
             .setPositiveButton("ذخیره محدوده") { _, _ ->
                 val rect = preview.getSelection()
                 getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
@@ -384,7 +386,6 @@ class MainActivity : Activity() {
             .setNegativeButton("انصراف") { _, _ -> frame.recycle() }
             .setOnCancelListener { if (!frame.isRecycled) frame.recycle() }
             .create().also { dialog ->
-                preview.layoutParams = android.view.ViewGroup.LayoutParams(widthPx, heightPx)
                 dialog.show()
                 dialog.window?.setLayout(widthPx + (32 * resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             }
