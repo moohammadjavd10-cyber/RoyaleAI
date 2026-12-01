@@ -27,6 +27,7 @@ jobs:
             tools/extract_eight_card_frames.py \
             tools/annotate_eight_card_frames.py \
             tools/annotate_spell_events.py \
-            tools/audit_eight_card_dataset.py \\\n            tools/report_eight_card_class_coverage.py
-      - name: Run standard-library dataset builder and audit tests
+            tools/audit_eight_card_dataset.py \
+            tools/report_eight_card_class_coverage.py
+      - name: Run standard-library dataset tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
