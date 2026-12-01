@@ -43,7 +43,8 @@ class MainActivity : Activity() {
     private val frameDecodeStopped = AtomicBoolean(false)
     private val detectorLock = Any()
     @Volatile private var detectorRunner: LiteRtYoloRunner? = null
-    private val troopClassNames = listOf("یار Giant", "حریف Giant", "یار Prince", "حریف Prince", "یار Bomber", "حریف Bomber", "یار Mega Minion", "حریف Mega Minion", "یار Lumberjack", "حریف Lumberjack")
+    // Stable v10 class IDs from the exported model contract (187 classes total).
+    private val troopClassNames = mapOf(19 to "Bomber", 44 to "Fireball", 51 to "Giant", 84 to "Lumberjack", 87 to "Mega Minion", 103 to "Prince", 106 to "Rage", 139 to "Zap")
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -110,7 +111,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
                                 val summary = detections?.groupingBy { it.classId }?.eachCount()?.entries?.sortedBy { it.key }?.joinToString("، ") { entry ->
-                                    (troopClassNames.getOrNull(entry.key) ?: ("کلاس " + entry.key)) + ": " + entry.value
+                                    (troopClassNames[entry.key] ?: ("کلاس " + entry.key)) + ": " + entry.value
                                 }
                                 captureStatus.text = if (detections == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else "تشخیص انجام شد · ${detections.size} نیرو · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
                             }
@@ -416,14 +417,14 @@ class MainActivity : Activity() {
                     require(tempFile.isFile && tempFile.length() > 0L) { "فایل مدل خالی است." }
                     val newRunner = LiteRtYoloRunner(
                         modelFile = tempFile,
-                        outputSpec = YoloOutputSpec(classCount = 10, layout = YoloTensorLayout.CHANNELS_FIRST, coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS, inputWidth = 640, inputHeight = 640, hasObjectness = false)
+                        outputSpec = YoloOutputSpec(classCount = 187, layout = YoloTensorLayout.CHANNELS_FIRST, coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS, inputWidth = 800, inputHeight = 800, hasObjectness = false)
                     )
                     val detectorFile = File(filesDir, "royale-detector.tflite")
                     if (detectorFile.exists()) detectorFile.delete()
                     check(tempFile.renameTo(detectorFile)) { "ذخیره مدل تشخیص ناموفق بود." }
                     synchronized(detectorLock) { detectorRunner?.close(); detectorRunner = newRunner }
                     runOnUiThread {
-                        addMessage("مدل تشخیص ۱۰ کلاس بارگذاری شد؛ فریم‌های زنده اکنون تحلیل می‌شوند.")
+                        addMessage("مدل Clash Royale v10 با ۱۸۷ کلاس بارگذاری شد؛ فریم‌های زنده اکنون تحلیل می‌شوند.")
                         inspectorButton.isEnabled = true
                         inspectorButton.text = "مدل تشخیص بارگذاری شد"
                     }
