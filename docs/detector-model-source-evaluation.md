@@ -80,3 +80,38 @@ against the actual exported file.
 - Roboflow Clash Royale RL hosted model: https://universe.roboflow.com/clash-royale-rl/clash-royale-xy2jw-lvgzn-w7bhp-z4lhi
 - YOLOv8 training pipeline: https://github.com/SeifBoukerdenna/yolov8n-train-pipeline
 - Roboflow licensing overview: https://roboflow.com/licensing
+
+
+## Stronger candidate found: bobwatson YOLOv11n (checked 2026-12-01)
+
+Source: https://universe.roboflow.com/bobwatson/clash-royale-cylln-88wu8-yeqpq
+
+The public model page explicitly lists all five required *ally* labels:
+
+- `ally_giant`
+- `ally_prince`
+- `ally_bomber`
+- `ally_mega_minion`
+- `ally_lumberjack`
+
+It reports 1,792 images / 145 classes, YOLOv11 Nano, mAP@50 81.4%,
+precision 86.4%, and recall 65.8%. The dataset page declares CC BY 4.0.
+The model page identifies a Roboflow-hosted inference endpoint and does not
+provide a verified direct offline `.tflite` download in the public page.
+
+### Decision
+
+This is the best candidate found so far for a five-troop prototype because
+all five exact ally class labels are present. It is **not ready to ship**:
+
+- recall 65.8% is too low for dependable live tactical advice;
+- reported aggregate metrics do not prove per-class performance;
+- hosted inference is not acceptable for the offline requirement;
+- the public page's dataset license label does not independently establish
+  rights to all underlying game imagery;
+- no local model artifact, export tensor contract, or Snapdragon 695 benchmark
+  has been verified.
+
+Next action: obtain an authorized dataset export or model artifact, audit
+per-class counts and samples for these five labels, then train/fine-tune and
+export a local LiteRT model. Do not wire the hosted API into the Android app.
