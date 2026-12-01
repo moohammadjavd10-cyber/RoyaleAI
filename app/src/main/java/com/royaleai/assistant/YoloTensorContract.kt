@@ -31,9 +31,28 @@ object YoloTensorContract {
         require(shape.size == 3) {
             "Expected a rank-3 single-batch YOLO output, got shape $shape"
         }
+        require(shape.all { it > 0 }) {
+            "Resolved YOLO tensor dimensions must be positive, got shape $shape"
+        }
         require(shape[0] == 1) {
             "Expected batch size 1, got ${shape[0]}"
         }
+
+        val signature = tensor.shapeSignature
+        require(signature.size == shape.size) {
+            "Shape signature rank ${signature.size} does not match resolved shape rank ${shape.size}"
+        }
+        require(signature.indices.all { signature[it] == -1 || signature[it] == shape[it] }) {
+            "Resolved tensor shape $shape is incompatible with signature $signature"
+        }
+
+        val expectedBytes = shape.fold(1L) { total, dimension ->
+            Math.multiplyExact(total, dimension.toLong())
+        }.let { Math.multiplyExact(it, 4L) }
+        require(tensor.byteSize.toLong() == expectedBytes) {
+            "FLOAT32 tensor byte size mismatch: expected $expectedBytes, got ${tensor.byteSize}"
+        }
+
         val featureCount = spec.featuresPerPrediction
         val predictionCount = when (spec.layout) {
             YoloTensorLayout.FEATURES_LAST -> {
@@ -48,9 +67,6 @@ object YoloTensorContract {
                 }
                 shape[2]
             }
-        }
-        require(predictionCount > 0) {
-            "YOLO prediction dimension must be positive, got $predictionCount"
         }
         return Match(predictionCount, featureCount)
     }
