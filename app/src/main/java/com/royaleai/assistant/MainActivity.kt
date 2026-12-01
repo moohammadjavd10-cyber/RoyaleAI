@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var sendButton: Button
     private lateinit var loadButton: Button
+    private lateinit var inspectorButton: Button
     private lateinit var captureButton: Button
     private lateinit var captureStatus: TextView
     private var captureReceiverRegistered = false
@@ -178,8 +179,12 @@ class MainActivity : Activity() {
         root.addView(captureStatus)
 
         loadButton = Button(this)
-        loadButton.text = "انتخاب و بارگذاری مدل هوش مصنوعی"
+        loadButton.text = "انتخاب و بارگذاری مدل زبانی"
         root.addView(loadButton)
+
+        inspectorButton = Button(this)
+        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+        root.addView(inspectorButton)
 
         // One-tap tactical prompts for common match situations.
         val quickRowOne = LinearLayout(this)
@@ -288,6 +293,14 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 100)
         }
 
+        inspectorButton.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(intent, 300)
+        }
+
         sendButton.setOnClickListener {
             sendUserMessage()
         }
@@ -371,6 +384,39 @@ class MainActivity : Activity() {
                 captureStatus.text = "منتظر دریافت تصویر زنده..."
             } else {
                 captureStatus.text = "مجوز دریافت صفحه داده نشد"
+            }
+            return
+        }
+
+        if (requestCode == 300 && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            inspectorButton.isEnabled = false
+            inspectorButton.text = "در حال بررسی مدل تشخیص..."
+            addMessage("در حال خواندن مشخصات فایل مدل تشخیص؛ این کار روی پردازندهٔ پس‌زمینه انجام می‌شود.")
+
+            executor.execute {
+                try {
+                    val detectorFile = File(filesDir, "detector-inspection.tflite")
+                    contentResolver.openInputStream(uri).use { inputStream ->
+                        requireNotNull(inputStream) { "فایل انتخاب‌شده قابل خواندن نیست." }
+                        detectorFile.outputStream().use { output -> inputStream.copyTo(output) }
+                    }
+                    require(detectorFile.isFile && detectorFile.length() > 0L) {
+                        "فایل مدل خالی است."
+                    }
+                    val report = LiteRtModelInspector.inspectFile(detectorFile)
+                    runOnUiThread {
+                        addMessage("گزارش مدل تشخیص:\\n${report.toLogText()}")
+                        inspectorButton.isEnabled = true
+                        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        addMessage("بررسی مدل ناموفق بود: ${e.message}")
+                        inspectorButton.isEnabled = true
+                        inspectorButton.text = "بررسی فایل مدل تشخیص (.tflite)"
+                    }
+                }
             }
             return
         }
