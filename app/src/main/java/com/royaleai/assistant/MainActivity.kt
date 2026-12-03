@@ -558,8 +558,10 @@ class MainActivity : Activity() {
 
         // Answer supported tactical situations locally, without waiting for the language model.
         val tacticalAnswer = TacticalCoach.answer(message)
-        if (tacticalAnswer != null) {
-            addMessage("RoyaleAI:\n$tacticalAnswer")
+        val currentVisualContext = if (captureActive) latestVisionContext else null
+        if (tacticalAnswer != null && (currentVisualContext.isNullOrBlank() || !modelReady)) {
+            val observedNote = currentVisualContext?.let { "\n\n$it\nاین مشاهدات فقط مکمل راهنمای عمومی‌اند؛ اکسیر و کارت‌های دست همچنان نامشخص‌اند." } ?: ""
+            addMessage("RoyaleAI:\n$tacticalAnswer$observedNote")
             return
         }
 
