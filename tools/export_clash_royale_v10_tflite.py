@@ -54,6 +54,17 @@ def main() -> None:
         raise SystemExit("Checkpoint class order does not match the first 187 dataset classes; refusing export")
     classes = ordered_names
 
+    # Publish exact IDs for the user's starter deck; Android must not rely on
+    # hand-maintained numeric IDs when the upstream class manifest changes.
+    starter_deck = ["Giant", "Prince", "Bomber", "Mega Minion", "Lumberjack", "Zap", "Fireball", "Rage"]
+    normalized_ids = {name.casefold().replace("_", " ").strip(): index for index, name in enumerate(classes)}
+    starter_deck_class_ids = {}
+    for card_name in starter_deck:
+        class_id = normalized_ids.get(card_name.casefold())
+        if class_id is None:
+            raise SystemExit(f"Starter deck card {card_name!r} is missing from the checkpoint class manifest")
+        starter_deck_class_ids[card_name] = class_id
+
     exported = Path(model.export(format="tflite", imgsz=IMAGE_SIZE, batch=1, device=args.device, nms=False))
     if not exported.is_file():
         raise SystemExit(f"Ultralytics did not produce a TFLite file at {exported}")
@@ -106,6 +117,7 @@ def main() -> None:
         "dataset_classes": f"{DATASET_REPO}/classes.txt",
         "class_count": len(classes),
         "class_names": classes,
+        "starter_deck_class_ids": starter_deck_class_ids,
         "arena_crop": {"width": ARENA_WIDTH, "height": ARENA_HEIGHT, "color": "RGB"},
         "export": {"format": "tflite", "imgsz": IMAGE_SIZE, "batch": 1, "nms": False},
         "input": {
