@@ -25,7 +25,7 @@ jobs:
       - name: Get source code
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && 'cv/litert-detector-spike' || github.sha }}
 
       - name: Download validated Clash Royale detector
         if: github.event_name == 'workflow_run'
