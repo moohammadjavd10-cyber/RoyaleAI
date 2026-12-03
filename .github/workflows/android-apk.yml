@@ -7,14 +7,46 @@ on:
     branches: [main, cv/litert-detector-spike]
   pull_request:
     branches: [main]
+  workflow_run:
+    workflows: ["Export Clash Royale v10 TFLite"]
+    types: [completed]
+    branches: [cv/litert-detector-spike]
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
 
     steps:
       - name: Get source code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Download validated Clash Royale detector
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: clash-royale-v10-tflite
+          path: build/clash-royale-v10
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Bundle detector into Android assets
+        if: github.event_name == 'workflow_run'
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          test -s build/clash-royale-v10/clash-royale-v10-fp32.tflite
+          test -s build/clash-royale-v10/model-contract.json
+          test -s build/clash-royale-v10/classes.txt
+          cp build/clash-royale-v10/clash-royale-v10-fp32.tflite app/src/main/assets/
+          cp build/clash-royale-v10/model-contract.json app/src/main/assets/
+          cp build/clash-royale-v10/classes.txt app/src/main/assets/
 
       - name: Set up Python
         uses: actions/setup-python@v5
