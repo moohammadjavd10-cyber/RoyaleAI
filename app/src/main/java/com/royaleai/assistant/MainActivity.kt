@@ -22,6 +22,8 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
+import org.json.JSONObject
+import java.security.MessageDigest
 
 class MainActivity : Activity() {
 
@@ -47,7 +49,7 @@ class MainActivity : Activity() {
     private val detectorLock = Any()
     @Volatile private var detectorRunner: LiteRtYoloRunner? = null
     // Stable v10 class IDs from the exported model contract (187 classes total).
-    private val troopClassNames = mapOf(19 to "Bomber", 44 to "Fireball", 51 to "Giant", 84 to "Lumberjack", 87 to "Mega Minion", 103 to "Prince", 106 to "Rage", 139 to "Zap")
+    private val troopClassNames = mutableMapOf(19 to "Bomber", 44 to "Fireball", 51 to "Giant", 84 to "Lumberjack", 87 to "Mega Minion", 103 to "Prince", 106 to "Rage", 139 to "Zap")
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -346,6 +348,98 @@ class MainActivity : Activity() {
                 initializeModel(savedModel)
             }
         }
+
+        // A validated detector artifact is bundled into release-candidate APKs by CI.
+        if (runCatching { assets.open("clash-royale-v10-fp32.tflite").close(); true }.getOrDefault(false)) {
+            inspectorButton.isEnabled = false
+            inspectorButton.text = "در حال آماده‌سازی مدل تشخیص..."
+            executor.execute { installBundledDetector() }
+        }
+    }
+
+    private fun createDetectorRunner(modelFile: File, contractFile: File? = null, classesFile: File? = null): LiteRtYoloRunner {
+        if (contractFile == null || !contractFile.isFile || classesFile == null || !classesFile.isFile) {
+            return LiteRtYoloRunner(
+                modelFile = modelFile,
+                outputSpec = YoloOutputSpec(
+                    classCount = 187,
+                    layout = YoloTensorLayout.CHANNELS_FIRST,
+                    coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS,
+                    inputWidth = 800,
+                    inputHeight = 800,
+                    hasObjectness = false
+                )
+            )
+        }
+
+        val contract = JSONObject(contractFile.readText(Charsets.UTF_8))
+        val input = contract.getJSONObject("input")
+        val output = contract.getJSONObject("output")
+        val inputShape = input.getJSONArray("shape")
+        val inputLayout = input.getString("layout")
+        val inputWidth = if (inputLayout == "NCHW") inputShape.getInt(3) else inputShape.getInt(2)
+        val inputHeight = if (inputLayout == "NCHW") inputShape.getInt(2) else inputShape.getInt(1)
+        val layout = when (output.getString("layout")) {
+            "CHANNELS_FIRST" -> YoloTensorLayout.CHANNELS_FIRST
+            "FEATURES_LAST" -> YoloTensorLayout.FEATURES_LAST
+            else -> error("چیدمان خروجی مدل پشتیبانی نمی‌شود")
+        }
+        val spec = YoloOutputSpec(
+            classCount = contract.getInt("class_count"),
+            layout = layout,
+            coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS,
+            inputWidth = inputWidth,
+            inputHeight = inputHeight,
+            hasObjectness = output.optBoolean("has_objectness", false)
+        )
+        val expectedHash = contract.optString("model_sha256")
+        if (expectedHash.isNotBlank()) {
+            val actualHash = MessageDigest.getInstance("SHA-256")
+                .digest(modelFile.readBytes()).joinToString("") { "%02x".format(it) }
+            require(actualHash.equals(expectedHash, ignoreCase = true)) { "هش فایل مدل با قرارداد خروجی یکسان نیست." }
+        }
+        val names = classesFile.readLines(Charsets.UTF_8).filter { it.isNotBlank() }
+        require(names.size == spec.classCount) { "تعداد نام کلاس‌ها با قرارداد مدل برابر نیست." }
+        synchronized(troopClassNames) {
+            troopClassNames.clear()
+            names.forEachIndexed { index, name -> troopClassNames[index] = name }
+        }
+        return LiteRtYoloRunner(modelFile = modelFile, outputSpec = spec)
+    }
+
+    private fun installBundledDetector() {
+        val modelFile = File(filesDir, "clash-royale-v10-fp32.tflite")
+        val contractFile = File(filesDir, "model-contract.json")
+        val classesFile = File(filesDir, "classes.txt")
+        try {
+            assets.open("clash-royale-v10-fp32.tflite").use { input ->
+                modelFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            assets.open("model-contract.json").use { input ->
+                contractFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            assets.open("classes.txt").use { input ->
+                classesFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            val runner = createDetectorRunner(modelFile, contractFile, classesFile)
+            synchronized(detectorLock) {
+                detectorRunner?.close()
+                detectorRunner = runner
+            }
+            runOnUiThread {
+                if (!isDestroyed) {
+                    inspectorButton.text = "مدل تشخیص آماده است"
+                    captureStatus.text = "مدل واقعی ۱۸۷ کلاسه آماده تحلیل فریم زنده است"
+                    addMessage("مدل تشخیص Clash Royale همراه برنامه نصب شد و آماده تحلیل زنده است.")
+                }
+            }
+        } catch (error: Exception) {
+            runOnUiThread {
+                if (!isDestroyed) {
+                    captureStatus.text = "مدل تشخیص همراه برنامه موجود نیست؛ فایل .tflite را انتخاب کن"
+                }
+            }
+        }
     }
 
     private fun loadArenaCalibration(): NormalizedArenaRect? {
@@ -514,10 +608,7 @@ class MainActivity : Activity() {
                         tempFile.outputStream().use { output -> stream.copyTo(output) }
                     }
                     require(tempFile.isFile && tempFile.length() > 0L) { "فایل مدل خالی است." }
-                    val newRunner = LiteRtYoloRunner(
-                        modelFile = tempFile,
-                        outputSpec = YoloOutputSpec(classCount = 187, layout = YoloTensorLayout.CHANNELS_FIRST, coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS, inputWidth = 800, inputHeight = 800, hasObjectness = false)
-                    )
+                    val newRunner = createDetectorRunner(tempFile)
                     val detectorFile = File(filesDir, "royale-detector.tflite")
                     if (detectorFile.exists()) detectorFile.delete()
                     check(tempFile.renameTo(detectorFile)) { "ذخیره مدل تشخیص ناموفق بود." }
