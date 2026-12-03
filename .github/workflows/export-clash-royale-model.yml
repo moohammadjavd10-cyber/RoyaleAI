@@ -50,3 +50,67 @@ jobs:
             build/clash-royale-v10/classes.txt
           if-no-files-found: error
           retention-days: 14
+
+  android-apk:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get source code
+        uses: actions/checkout@v4
+
+      - name: Download validated detector artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: clash-royale-v10-tflite
+          path: build/clash-royale-v10
+
+      - name: Bundle detector into Android app
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          test -s build/clash-royale-v10/clash-royale-v10-fp32.tflite
+          test -s build/clash-royale-v10/model-contract.json
+          test -s build/clash-royale-v10/classes.txt
+          cp build/clash-royale-v10/clash-royale-v10-fp32.tflite app/src/main/assets/
+          cp build/clash-royale-v10/model-contract.json app/src/main/assets/
+          cp build/clash-royale-v10/classes.txt app/src/main/assets/
+          echo "Bundled detector size:"
+          du -h app/src/main/assets/clash-royale-v10-fp32.tflite
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Build and test model-bundled APK
+        uses: gradle/gradle-build-action@v3
+        with:
+          gradle-version: '8.9'
+          arguments: :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Validate model-bundled APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)
+          test -n "$APK"
+          unzip -t "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -E '^(package:|sdkVersion:|targetSdkVersion:)'
+          echo "APK size:"
+          du -h "$APK"
+
+      - name: Upload model-bundled APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoyaleAI-APK-With-Detector
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
