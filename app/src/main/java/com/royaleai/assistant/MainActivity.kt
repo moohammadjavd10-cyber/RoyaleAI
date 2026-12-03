@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var frozenCalibrationFrame: Bitmap? = null
     @Volatile private var returnedFromBackground = false
     @Volatile private var captureActive = false
+    @Volatile private var latestDetectionStatus: String? = null
     private val frameExecutor = Executors.newSingleThreadExecutor()
     private val pendingFrameJpeg = LatestFrameMailbox<CapturedFramePacket>()
     @Volatile private var latestFrameMetadata: CapturedFrameMetadata? = null
@@ -58,7 +59,7 @@ class MainActivity : Activity() {
             val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
             val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
             captureActive = state == "running"
-            captureStatus.text = if (state == "running") "دریافت فریم فعال · فریم: $frames" else state
+            captureStatus.text = if (state == "running") latestDetectionStatus ?: "دریافت فریم فعال · فریم: $frames" else state
             captureButton.text = if (captureActive) "توقف دریافت زنده از صفحه بازی" else "شروع دریافت زنده از صفحه بازی"
         }
     }
@@ -146,7 +147,8 @@ class MainActivity : Activity() {
                                             "$name، $side، لاین $lane، اطمینان ${(item.confidence * 100).toInt()} درصد"
                                         } + ". اکسیر و کارت‌های دست از تصویر فعلی استخراج نشده‌اند و نامشخص‌اند."
                                 }
-                                captureStatus.text = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تحلیل زنده · ${detections.size} تشخیص · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
+                                latestDetectionStatus = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تحلیل زنده · ${detections.size} تشخیص · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
+                                captureStatus.text = latestDetectionStatus
                             }
                         }
                     }
