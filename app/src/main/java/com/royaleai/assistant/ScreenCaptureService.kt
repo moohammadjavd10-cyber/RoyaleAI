@@ -31,12 +31,17 @@ class ScreenCaptureService : Service() {
         const val EXTRA_FRAME_JPEG = "frame_jpeg"
         const val EXTRA_FRAME_WIDTH = "frame_width"
         const val EXTRA_FRAME_HEIGHT = "frame_height"
+        const val EXTRA_FRAME_SEQUENCE = "frame_sequence"
+        const val EXTRA_FRAME_TIMESTAMP_MS = "frame_timestamp_elapsed_ms"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_RESULT_DATA = "projection_result_data"
         const val EXTRA_FRAMES = "captured_frames"
         const val EXTRA_STATE = "capture_state"
         private const val CHANNEL_ID = "royale_screen_capture"
         private const val NOTIFICATION_ID = 7102
+        private const val FRAME_EXPORT_INTERVAL_MS = 500L
+        private const val MAX_FRAME_WIDTH = 640
+        private const val FRAME_JPEG_QUALITY = 75
     }
 
     private var projection: MediaProjection? = null
@@ -47,6 +52,7 @@ class ScreenCaptureService : Service() {
     private var lastBroadcast = 0L
     private var lastFrameExport = 0L
     private var frameExports = 0L
+    private var frameSequence = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -107,7 +113,7 @@ class ScreenCaptureService : Service() {
                         frames++
                         val now = SystemClock.elapsedRealtime()
                         // Export a compact frame twice per second; processing stays off the UI thread.
-                        if (now - lastFrameExport >= 500L) {
+                        if (now - lastFrameExport >= FRAME_EXPORT_INTERVAL_MS) {
                             lastFrameExport = now
                             val plane = image.planes[0]
                             val pixelStride = plane.pixelStride
@@ -117,12 +123,12 @@ class ScreenCaptureService : Service() {
                             source.copyPixelsFromBuffer(plane.buffer)
                             val frame = Bitmap.createBitmap(source, 0, 0, image.width, image.height)
                             source.recycle()
-                            val targetWidth = minOf(320, frame.width)
+                            val targetWidth = minOf(MAX_FRAME_WIDTH, frame.width)
                             val targetHeight = (frame.height * targetWidth.toFloat() / frame.width).toInt().coerceAtLeast(1)
                             val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
                             frame.recycle()
                             val bytes = ByteArrayOutputStream().use { output ->
-                                scaled.compress(Bitmap.CompressFormat.JPEG, 65, output)
+                                scaled.compress(Bitmap.CompressFormat.JPEG, FRAME_JPEG_QUALITY, output)
                                 output.toByteArray()
                             }
                             scaled.recycle()
@@ -130,6 +136,8 @@ class ScreenCaptureService : Service() {
                                 putExtra(EXTRA_FRAME_JPEG, bytes)
                                 putExtra(EXTRA_FRAME_WIDTH, targetWidth)
                                 putExtra(EXTRA_FRAME_HEIGHT, targetHeight)
+                                putExtra(EXTRA_FRAME_SEQUENCE, ++frameSequence)
+                                putExtra(EXTRA_FRAME_TIMESTAMP_MS, now)
                             })
                             frameExports++
                         }

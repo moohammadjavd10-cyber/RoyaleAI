@@ -1,0 +1,10 @@
+ally_giant
+enemy_giant
+ally_prince
+enemy_prince
+ally_bomber
+enemy_bomber
+ally_mega_minion
+enemy_mega_minion
+ally_lumberjack
+enemy_lumberjack

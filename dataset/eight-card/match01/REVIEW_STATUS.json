@@ -1,0 +1,97 @@
+{
+  "match_id": "match01",
+  "status": "not_training_ready",
+  "frame_resolution": [
+    1080,
+    2400
+  ],
+  "troop_annotations": {
+    "ally_mega_minion": {
+      "class_id": 6,
+      "frames": [
+        "frame_0064.5s",
+        "frame_0065.0s",
+        "frame_0065.5s"
+      ],
+      "frame_count": 3,
+      "independent_events": 1
+    },
+    "ally_bomber": {
+      "class_id": 4,
+      "frames": [
+        "frame_0166.5s",
+        "frame_0167.0s",
+        "frame_0167.5s"
+      ],
+      "frame_count": 3,
+      "independent_events": 1
+    },
+    "ally_giant": {
+      "class_id": 0,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "enemy_giant": {
+      "class_id": 1,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "ally_prince": {
+      "class_id": 2,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "enemy_prince": {
+      "class_id": 3,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "enemy_bomber": {
+      "class_id": 5,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "enemy_mega_minion": {
+      "class_id": 7,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "ally_lumberjack": {
+      "class_id": 8,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    },
+    "enemy_lumberjack": {
+      "class_id": 9,
+      "frame_count": 0,
+      "status": "no_verified_boxes"
+    }
+  },
+  "summary": {
+    "verified_troop_boxes": 6,
+    "verified_troop_classes": 2,
+    "independent_troop_events": 2,
+    "classes_with_no_verified_boxes": 8
+  },
+  "spell_events": {
+    "status": "candidate_review_only",
+    "verified_training_events": 0,
+    "notes": "Previously identified Rage and Fireball candidates have approximate timestamps only; actor and precise event geometry are not verified."
+  },
+  "limitations": [
+    "All verified troop boxes are from one match and two continuous tracks.",
+    "Adjacent frames are not independent training examples.",
+    "Original image files are retained in review bundles, not committed as repository binaries.",
+    "Do not train or claim model readiness from this checkpoint."
+  ],
+  "next_priority": [
+    "ally_prince",
+    "enemy_prince",
+    "enemy_bomber",
+    "enemy_mega_minion",
+    "ally_giant",
+    "enemy_giant",
+    "ally_lumberjack",
+    "enemy_lumberjack"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "image": "images/frame_0065.0s.jpg",
+  "source_video_timestamp_seconds": 65,
+  "image_size": {
+    "width": 1080,
+    "height": 2400
+  },
+  "class_id": 6,
+  "class_name": "ally_mega_minion",
+  "bbox_xyxy_pixels": [
+    800,
+    870,
+    940,
+    1005
+  ],
+  "bbox_format_yolo": [
+    0.805556,
+    0.390625,
+    0.12963,
+    0.05625
+  ],
+  "lane": "right",
+  "team": "blue/ally",
+  "review": "Manually reviewed against adjacent frames at 64.5s and 65.5s. Unit remains visible in the same position; blue team marker and Mega Minion appearance support this label.",
+  "confidence_note": "Single-object manual annotation; bounding box is approximate and should receive a second annotator review before production training."
+}

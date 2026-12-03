@@ -29,5 +29,9 @@ kotlin {
 }
 
 dependencies {
+    // On-device language model runtime (Qwen / LiteRT-LM).
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    // Vision / classical ML runtime; kept separate from LiteRT-LM.
+    implementation("com.google.ai.edge.litert:litert:2.4.0")
+    testImplementation("junit:junit:4.13.2")
 }

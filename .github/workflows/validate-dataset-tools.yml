@@ -1,0 +1,34 @@
+name: Validate dataset tooling
+
+on:
+  push:
+    branches:
+      - cv/litert-detector-spike
+  pull_request:
+    branches:
+      - cv/litert-detector-spike
+
+jobs:
+  python-tooling:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile dataset tools
+        run: |
+          python -m py_compile \
+            tools/build_eight_card_dataset.py \
+            tools/train_eight_card_yolo.py \
+            tools/validate_eight_card_dataset.py \
+            tools/extract_eight_card_frames.py \
+            tools/annotate_eight_card_frames.py \
+            tools/annotate_spell_events.py \
+            tools/audit_eight_card_dataset.py \
+            tools/report_eight_card_class_coverage.py \
+            tools/prepare_eight_card_match.py
+      - name: Run standard-library dataset tests
+        run: python -m unittest discover -s tests -p "test_*.py" -v

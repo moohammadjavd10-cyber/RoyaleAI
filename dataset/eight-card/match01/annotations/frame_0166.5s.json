@@ -1,0 +1,26 @@
+{
+  "image": "images/frame_0166.5s.jpg",
+  "source_video_timestamp_seconds": 166.5,
+  "image_size": {
+    "width": 1080,
+    "height": 2400
+  },
+  "class_id": 4,
+  "class_name": "ally_bomber",
+  "bbox_xyxy_pixels": [
+    545,
+    795,
+    610,
+    885
+  ],
+  "bbox_format_yolo": [
+    0.534722,
+    0.35,
+    0.060185,
+    0.0375
+  ],
+  "lane": "left",
+  "team": "blue/ally",
+  "review": "Manually reviewed in a short consecutive-frame track. Blue-team Bomber sprite carrying a bomb is visible; the deployment overlay at approximately 163s names Bomber, and the same blue Bomber remains visible in adjacent frames.",
+  "confidence_note": "Single-object manual annotation; bounding box is approximate and should receive independent second-annotator review before production training."
+}

@@ -12,12 +12,16 @@ import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.view.View
+import android.widget.FrameLayout
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
 import com.google.ai.edge.litertlm.*
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
 
@@ -25,12 +29,25 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var sendButton: Button
     private lateinit var loadButton: Button
+    private lateinit var inspectorButton: Button
     private lateinit var captureButton: Button
+    private lateinit var calibrationButton: Button
     private lateinit var captureStatus: TextView
     private var captureReceiverRegistered = false
-    @Volatile private var latestGameplayFrame: Bitmap? = null
+    private val gameplayFrameLock = Any()
+    private var latestGameplayFrame: Bitmap? = null
+    private var frozenCalibrationFrame: Bitmap? = null
+    @Volatile private var returnedFromBackground = false
     @Volatile private var captureActive = false
     private val frameExecutor = Executors.newSingleThreadExecutor()
+    private val pendingFrameJpeg = LatestFrameMailbox<CapturedFramePacket>()
+    @Volatile private var latestFrameMetadata: CapturedFrameMetadata? = null
+    private val frameDecodeScheduled = AtomicBoolean(false)
+    private val frameDecodeStopped = AtomicBoolean(false)
+    private val detectorLock = Any()
+    @Volatile private var detectorRunner: LiteRtYoloRunner? = null
+    // Stable v10 class IDs from the exported model contract (187 classes total).
+    private val troopClassNames = mapOf(19 to "Bomber", 44 to "Fireball", 51 to "Giant", 84 to "Lumberjack", 87 to "Mega Minion", 103 to "Prince", 106 to "Rage", 139 to "Zap")
 
     private val captureStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -38,7 +55,7 @@ class MainActivity : Activity() {
             val frames = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAMES, 0L)
             val state = intent.getStringExtra(ScreenCaptureService.EXTRA_STATE) ?: "در حال دریافت تصویر"
             captureActive = state == "running"
-            captureStatus.text = if (state == "running") "دریافت فریم فعال است؛ تشخیص نیروها هنوز فعال نیست · فریم: $frames" else state
+            captureStatus.text = if (state == "running") "دریافت فریم فعال · فریم: $frames" else state
             captureButton.text = if (captureActive) "توقف دریافت زنده از صفحه بازی" else "شروع دریافت زنده از صفحه بازی"
         }
     }
@@ -47,21 +64,84 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != ScreenCaptureService.ACTION_FRAME) return
             val bytes = intent.getByteArrayExtra(ScreenCaptureService.EXTRA_FRAME_JPEG) ?: return
-            frameExecutor.execute {
-                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@execute
-                val previous = latestGameplayFrame
-                latestGameplayFrame = decoded
-                previous?.recycle()
-                runOnUiThread {
-                    if (captureActive) {
-                        captureStatus.text = "فریم تصویری آماده تحلیل است · " + decoded.width + "×" + decoded.height + " · تشخیص نیروها هنوز فعال نیست"
-                    }
-                }
-            }
+            val width = intent.getIntExtra(ScreenCaptureService.EXTRA_FRAME_WIDTH, 0)
+            val height = intent.getIntExtra(ScreenCaptureService.EXTRA_FRAME_HEIGHT, 0)
+            val sequence = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAME_SEQUENCE, 0L)
+            val timestamp = intent.getLongExtra(ScreenCaptureService.EXTRA_FRAME_TIMESTAMP_MS, 0L)
+            val metadata = runCatching { CapturedFrameMetadata(sequence, timestamp, width, height) }.getOrNull() ?: return
+            // Keep image bytes and their metadata together while dropping stale frames.
+            pendingFrameJpeg.offer(CapturedFramePacket(bytes, metadata))
+            scheduleLatestFrameDecode()
+
         }
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+
+    private fun scheduleLatestFrameDecode() {
+        if (frameDecodeStopped.get() || !frameDecodeScheduled.compareAndSet(false, true)) return
+        try {
+            frameExecutor.execute {
+                try {
+                    while (true) {
+                        val packet = pendingFrameJpeg.takeLatest() ?: break
+                        val decoded = BitmapFactory.decodeByteArray(packet.jpeg, 0, packet.jpeg.size) ?: continue
+                        val width = decoded.width
+                        val height = decoded.height
+                        val detections = try {
+                            val calibration = loadArenaCalibration()
+                            val crop = calibration?.let { ArenaCropGeometry.toPixelRect(it, decoded.width, decoded.height) }
+                            val detectorBitmap = if (crop == null) null else Bitmap.createBitmap(decoded, crop.left, crop.top, crop.width, crop.height)
+                            try {
+                                synchronized(detectorLock) { detectorBitmap?.let { detectorRunner?.detect(it) } }
+                            } finally {
+                                detectorBitmap?.recycle()
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                if (!isDestroyed) captureStatus.text = "خطای تشخیص: ${error.message}"
+                            }
+                            null
+                        }
+                        val frameAccepted = synchronized(gameplayFrameLock) {
+                            if (frameDecodeStopped.get()) {
+                                decoded.recycle()
+                                false
+                            } else {
+                                val previous = latestGameplayFrame
+                                latestGameplayFrame = decoded
+                                latestFrameMetadata = packet.metadata
+                                previous?.recycle()
+                                true
+                            }
+                        }
+                        if (!frameAccepted) continue
+
+                        // Capture dimensions before posting: the bitmap may be replaced and recycled first.
+                        runOnUiThread {
+                            if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
+                                val summary = detections?.groupingBy { it.classId }?.eachCount()?.entries?.sortedBy { it.key }?.joinToString("، ") { entry ->
+                                    (troopClassNames[entry.key] ?: ("کلاس " + entry.key)) + ": " + entry.value
+                                }
+                                captureStatus.text = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تشخیص ناحیه زمین · ${detections.size} مورد · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
+                            }
+                        }
+                    }
+                } finally {
+                    frameDecodeScheduled.set(false)
+                    // Close the race where a new frame arrived just as the worker was exiting.
+                    if (!frameDecodeStopped.get() && pendingFrameJpeg.hasPending()) scheduleLatestFrameDecode()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            frameDecodeScheduled.set(false)
+        }
+    }
+
+    // Return an independent bitmap so detector inference never races with frame replacement.
+    private fun snapshotGameplayFrame(): Bitmap? = synchronized(gameplayFrameLock) {
+        latestGameplayFrame?.copy(Bitmap.Config.ARGB_8888, false)
+    }
 
     private var engine: Engine? = null
     private var conversation: Conversation? = null
@@ -74,10 +154,30 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val rootFrame = FrameLayout(this)
+        val backgroundImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            try {
+                assets.open("royale_background.webp").use { stream ->
+                    setImageBitmap(BitmapFactory.decodeStream(stream))
+                }
+            } catch (_: Exception) {
+                setBackgroundColor(Color.rgb(8, 12, 28))
+            }
+        }
+        rootFrame.addView(backgroundImage, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        rootFrame.addView(View(this).apply {
+            setBackgroundColor(Color.argb(158, 3, 7, 20))
+        }, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         root.setPadding(18, 18, 18, 18)
-        root.setBackgroundColor(Color.rgb(15, 20, 35))
+        root.setBackgroundColor(Color.TRANSPARENT)
 
         val title = TextView(this)
         title.text = "ROYALE AI"
@@ -97,6 +197,10 @@ class MainActivity : Activity() {
         captureButton.text = "شروع دریافت زنده از صفحه بازی"
         root.addView(captureButton)
 
+        calibrationButton = Button(this)
+        calibrationButton.text = "تنظیم محدوده زمین بازی"
+        root.addView(calibrationButton)
+
         captureStatus = TextView(this)
         captureStatus.text = "دریافت تصویر ممکن است؛ تشخیص زنده نیروها هنوز فعال نیست"
         captureStatus.setTextColor(Color.LTGRAY)
@@ -104,8 +208,12 @@ class MainActivity : Activity() {
         root.addView(captureStatus)
 
         loadButton = Button(this)
-        loadButton.text = "انتخاب و بارگذاری مدل هوش مصنوعی"
+        loadButton.text = "انتخاب و بارگذاری مدل زبانی"
         root.addView(loadButton)
+
+        inspectorButton = Button(this)
+        inspectorButton.text = "بارگذاری مدل تشخیص نیروها (.tflite)"
+        root.addView(inspectorButton)
 
         // One-tap tactical prompts for common match situations.
         val quickRowOne = LinearLayout(this)
@@ -172,9 +280,14 @@ class MainActivity : Activity() {
 
         root.addView(bottom)
 
-        setContentView(root)
+        rootFrame.addView(root, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(rootFrame)
 
         addMessage("سلام! برای شروع، فایل مدل هوش مصنوعی را انتخاب کن.")
+
+        calibrationButton.setOnClickListener { showArenaCalibration() }
 
         captureButton.setOnClickListener {
             if (captureActive) {
@@ -211,6 +324,14 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 100)
         }
 
+        inspectorButton.setOnClickListener {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "application/octet-stream"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            startActivityForResult(intent, 300)
+        }
+
         sendButton.setOnClickListener {
             sendUserMessage()
         }
@@ -225,6 +346,89 @@ class MainActivity : Activity() {
                 initializeModel(savedModel)
             }
         }
+    }
+
+    private fun loadArenaCalibration(): NormalizedArenaRect? {
+        val prefs = getSharedPreferences("arena_calibration", MODE_PRIVATE)
+        if (!prefs.getBoolean("configured", false)) return null
+        return runCatching {
+            NormalizedArenaRect(
+                prefs.getFloat("left", 0f), prefs.getFloat("top", 0f),
+                prefs.getFloat("right", 1f), prefs.getFloat("bottom", 1f)
+            )
+        }.getOrNull()
+    }
+
+    private fun showArenaCalibration() {
+        // Use the last frame frozen when RoyaleAI returned from the background.
+        // The live capture otherwise immediately starts showing RoyaleAI's own UI.
+        val frame = synchronized(gameplayFrameLock) {
+            frozenCalibrationFrame?.copy(Bitmap.Config.ARGB_8888, false)
+        }
+        if (frame == null || frame.isRecycled) {
+            Toast.makeText(this, "اول دریافت زنده را روشن کن؛ به بازی برگرد و سپس به RoyaleAI بازگرد تا تصویر زمین ذخیره شود.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val preview = ArenaCalibrationView(this, frame)
+        val density = resources.displayMetrics.density
+        val widthPx = (320 * density).toInt()
+        // Reserve room for explicit action buttons; never rely on AlertDialog's
+        // implicit positive/negative buttons, which were clipped on tall previews.
+        val previewMaxHeight = (resources.displayMetrics.heightPixels * 0.34f).toInt()
+            .coerceAtMost((280 * density).toInt())
+        val previewHeight = (widthPx.toFloat() * frame.height / frame.width).toInt()
+            .coerceAtMost(previewMaxHeight)
+        preview.layoutParams = LinearLayout.LayoutParams(widthPx, previewHeight)
+        preview.setPadding(0, 0, 0, 0)
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), 0)
+            addView(preview)
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val cancelButton = Button(this).apply { text = "انصراف" }
+        val saveButton = Button(this).apply { text = "ذخیره محدوده" }
+        actions.addView(cancelButton)
+        actions.addView(saveButton)
+        content.addView(actions, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("چهار گوشه زمین را تنظیم کن")
+            .setMessage("نقاط زرد را بکش تا مستطیل، محدوده قابل‌بازی از بالای رودخانه تا پایین زمین را بپوشاند؛ نوارها و منوهای بیرون زمین را وارد نکن.")
+            .setView(content)
+            .setOnCancelListener { if (!frame.isRecycled) frame.recycle() }
+            .create()
+        cancelButton.setOnClickListener {
+            dialog.dismiss()
+            if (!frame.isRecycled) frame.recycle()
+        }
+        saveButton.setOnClickListener {
+            val rect = preview.getSelection()
+            val saved = getSharedPreferences("arena_calibration", MODE_PRIVATE).edit()
+                .putBoolean("configured", true)
+                .putFloat("left", rect.left).putFloat("top", rect.top)
+                .putFloat("right", rect.right).putFloat("bottom", rect.bottom)
+                .commit()
+            if (!saved) {
+                Toast.makeText(this, "ذخیره محدوده انجام نشد؛ دوباره تلاش کن.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            Toast.makeText(this, "محدوده زمین ذخیره شد و برای دفعات بعد باقی می‌ماند.", Toast.LENGTH_LONG).show()
+            dialog.dismiss()
+            if (!frame.isRecycled) frame.recycle()
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            widthPx + (32 * density).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun sendUserMessage() {
@@ -298,6 +502,41 @@ class MainActivity : Activity() {
             return
         }
 
+        if (requestCode == 300 && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            inspectorButton.isEnabled = false
+            inspectorButton.text = "در حال بارگذاری مدل تشخیص..."
+            executor.execute {
+                try {
+                    val tempFile = File(filesDir, "royale-detector.tflite.tmp")
+                    contentResolver.openInputStream(uri).use { stream ->
+                        requireNotNull(stream) { "فایل مدل قابل خواندن نیست." }
+                        tempFile.outputStream().use { output -> stream.copyTo(output) }
+                    }
+                    require(tempFile.isFile && tempFile.length() > 0L) { "فایل مدل خالی است." }
+                    val newRunner = LiteRtYoloRunner(
+                        modelFile = tempFile,
+                        outputSpec = YoloOutputSpec(classCount = 187, layout = YoloTensorLayout.CHANNELS_FIRST, coordinateUnits = YoloCoordinateUnits.INPUT_PIXELS, inputWidth = 800, inputHeight = 800, hasObjectness = false)
+                    )
+                    val detectorFile = File(filesDir, "royale-detector.tflite")
+                    if (detectorFile.exists()) detectorFile.delete()
+                    check(tempFile.renameTo(detectorFile)) { "ذخیره مدل تشخیص ناموفق بود." }
+                    synchronized(detectorLock) { detectorRunner?.close(); detectorRunner = newRunner }
+                    runOnUiThread {
+                        addMessage("مدل Clash Royale v10 با ۱۸۷ کلاس بارگذاری شد؛ فریم‌های زنده اکنون تحلیل می‌شوند.")
+                        inspectorButton.isEnabled = true
+                        inspectorButton.text = "مدل تشخیص بارگذاری شد"
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        addMessage("بارگذاری مدل تشخیص ناموفق بود: ${e.message}")
+                        inspectorButton.isEnabled = true
+                        inspectorButton.text = "بارگذاری مدل تشخیص نیروها (.tflite)"
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == 100 && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
 
@@ -507,14 +746,38 @@ class MainActivity : Activity() {
         return text
     }
 
+    override fun onPause() {
+        returnedFromBackground = true
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (returnedFromBackground) {
+            returnedFromBackground = false
+            val gameFrame = snapshotGameplayFrame()
+            synchronized(gameplayFrameLock) {
+                frozenCalibrationFrame?.recycle()
+                frozenCalibrationFrame = gameFrame
+            }
+        }
+    }
+
     override fun onDestroy() {
         if (captureReceiverRegistered) {
             try { unregisterReceiver(captureStatusReceiver) } catch (_: Exception) { }
             try { unregisterReceiver(gameplayFrameReceiver) } catch (_: Exception) { }
         }
+        frameDecodeStopped.set(true)
+        pendingFrameJpeg.clear()
         frameExecutor.shutdownNow()
-        latestGameplayFrame?.recycle()
-        latestGameplayFrame = null
+        synchronized(detectorLock) { detectorRunner?.close(); detectorRunner = null }
+        synchronized(gameplayFrameLock) {
+            latestGameplayFrame?.recycle()
+            latestGameplayFrame = null
+            frozenCalibrationFrame?.recycle()
+            frozenCalibrationFrame = null
+        }
         executor.execute {
             try {
                 conversation?.close()
