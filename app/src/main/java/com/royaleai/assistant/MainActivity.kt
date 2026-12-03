@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private val frameExecutor = Executors.newSingleThreadExecutor()
     private val pendingFrameJpeg = LatestFrameMailbox<CapturedFramePacket>()
     @Volatile private var latestFrameMetadata: CapturedFrameMetadata? = null
+    @Volatile private var latestVisionContext: String? = null
     private val frameDecodeScheduled = AtomicBoolean(false)
     private val frameDecodeStopped = AtomicBoolean(false)
     private val detectorLock = Any()
@@ -122,10 +123,30 @@ class MainActivity : Activity() {
                         // Capture dimensions before posting: the bitmap may be replaced and recycled first.
                         runOnUiThread {
                             if (!frameDecodeStopped.get() && !isDestroyed && captureActive) {
-                                val summary = detections?.groupingBy { it.classId }?.eachCount()?.entries?.sortedBy { it.key }?.joinToString("، ") { entry ->
-                                    (troopClassNames[entry.key] ?: ("کلاس " + entry.key)) + ": " + entry.value
+                                val tracked = detections?.let {
+                                    ArenaDetectionMapper.map(
+                                        it,
+                                        ArenaMappingCalibration(NormalizedArenaRect(0f, 0f, 1f, 1f))
+                                    )
                                 }
-                                captureStatus.text = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تشخیص ناحیه زمین · ${detections.size} مورد · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
+                                val summary = tracked?.sortedByDescending { it.confidence }?.take(6)?.joinToString(" | ") { item ->
+                                    val name = synchronized(troopClassNames) { troopClassNames[item.classId] } ?: "کلاس ${item.classId}"
+                                    val side = if (item.side == ArenaSide.ENEMY) "حریف" else "خودی"
+                                    val lane = if (item.lane == ArenaLane.LEFT) "چپ" else "راست"
+                                    "$name · $side · $lane · ${(item.confidence * 100).toInt()}٪"
+                                }
+                                latestVisionContext = if (tracked == null) null else if (tracked.isEmpty()) {
+                                    "آخرین فریم معتبر زمین تحلیل شد؛ هیچ نیرویی با آستانه اطمینان فعلی تشخیص داده نشد. این به معنی خالی بودن قطعی زمین نیست."
+                                } else {
+                                    "مشاهدات آخرین فریم از زمین بازی (تشخیص مدل، نه حدس): " +
+                                        tracked.sortedByDescending { it.confidence }.take(12).joinToString("؛ ") { item ->
+                                            val name = synchronized(troopClassNames) { troopClassNames[item.classId] } ?: "کلاس ${item.classId}"
+                                            val side = if (item.side == ArenaSide.ENEMY) "حریف" else "خودی"
+                                            val lane = if (item.lane == ArenaLane.LEFT) "چپ" else "راست"
+                                            "$name، $side، لاین $lane، اطمینان ${(item.confidence * 100).toInt()} درصد"
+                                        } + ". اکسیر و کارت‌های دست از تصویر فعلی استخراج نشده‌اند و نامشخص‌اند."
+                                }
+                                captureStatus.text = if (detectorRunner == null) "فریم آماده · ${width}×${height} · مدل تشخیص بارگذاری نشده" else if (loadArenaCalibration() == null) "مدل آماده است؛ محدوده زمین را از دکمه تنظیم محدوده مشخص کن" else if (detections == null) "فریم دریافت شد؛ تشخیصی در این فریم اجرا نشد" else "تحلیل زنده · ${detections.size} تشخیص · " + (summary?.ifBlank { "موردی پیدا نشد" } ?: "موردی پیدا نشد")
                             }
                         }
                     }
@@ -551,10 +572,14 @@ class MainActivity : Activity() {
 
         executor.execute {
             try {
+                val visualContext = latestVisionContext
+                val contextualMessage = if (captureActive && !visualContext.isNullOrBlank()) {
+                    "$message\n\n$visualContext\nموقعیت‌ها فقط بر اساس آخرین فریم‌اند؛ اکسیر، چرخه کارت و کارت دست را حدس نزن."
+                } else message
                 val rawAnswer = conversation!!.sendMessage(
-                    message,
+                    contextualMessage,
                     extraContext = mapOf("enable_thinking" to false),
-                    maxOutputToken = 160
+                    maxOutputToken = 220
                 ).toString()
                 val answer = cleanModelResponse(rawAnswer)
 
@@ -704,7 +729,7 @@ class MainActivity : Activity() {
                         پاسخ‌ها دقیق، کوتاه و کاربردی باشند.
                         اطلاعات، کارت‌ها و قوانین بازی را اختراع نکن.
                         اگر اطلاعات کافی نداری، سؤال مشخص بپرس.
-                        هرگز ادعا نکن که صفحه بازی را زنده می‌بینی.
+                        فقط اگر داده تصویری صریحاً همراه پیام کاربر آمده، از همان مشاهدات محدود استفاده کن؛ آن را به‌عنوان دیدن دائمی یا زنده همه جزئیات بازی معرفی نکن.
 
                         اطلاعات بازیکن:
                         حالت بازی: Ranked
