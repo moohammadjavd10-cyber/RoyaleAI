@@ -57,10 +57,14 @@ def main() -> None:
     # Publish exact IDs for the user's starter deck; Android must not rely on
     # hand-maintained numeric IDs when the upstream class manifest changes.
     starter_deck = ["Giant", "Prince", "Bomber", "Mega Minion", "Lumberjack", "Zap", "Fireball", "Rage"]
-    normalized_ids = {name.casefold().replace("_", " ").strip(): index for index, name in enumerate(classes)}
+    def normalize_class_name(value: str) -> str:
+        # Upstream datasets are not fully consistent about spaces and separators.
+        return "".join(character for character in value.casefold() if character.isalnum())
+
+    normalized_ids = {normalize_class_name(name): index for index, name in enumerate(classes)}
     starter_deck_class_ids = {}
     for card_name in starter_deck:
-        class_id = normalized_ids.get(card_name.casefold())
+        class_id = normalized_ids.get(normalize_class_name(card_name))
         if class_id is None:
             raise SystemExit(f"Starter deck card {card_name!r} is missing from the checkpoint class manifest")
         starter_deck_class_ids[card_name] = class_id
